@@ -1,5 +1,5 @@
-import { esc, formatNum } from '../api.js?v=4';
-import { t, siteTitle, siteSubtitle, catLabel, tagLabel, getLang } from '../i18n.js?v=4';
+import { esc, formatNum } from '../api.js?v=5';
+import { t, siteTitle, siteSubtitle, catLabel, tagLabel, getLang } from '../i18n.js?v=5';
 
 const RATIO_HEIGHT_WEIGHT = {
   '3:4': 0.92,

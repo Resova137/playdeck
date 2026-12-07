@@ -1,5 +1,5 @@
-import { api, esc, formatNum } from '../api.js?v=4';
-import { t, siteTitle, siteSubtitle } from '../i18n.js?v=4';
+import { api, esc, formatNum } from '../api.js?v=5';
+import { t, siteTitle, siteSubtitle } from '../i18n.js?v=5';
 
 export class RankingsController {
   constructor(callbacks) {

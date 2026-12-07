@@ -1,5 +1,5 @@
-import { api, esc, formatNum, showToast } from '../api.js?v=4';
-import { t, catLabel, getLang, siteTitle } from '../i18n.js?v=4';
+import { api, esc, formatNum, showToast } from '../api.js?v=5';
+import { t, catLabel, getLang, siteTitle } from '../i18n.js?v=5';
 
 const COVER_PRESETS = [
   { label: 'Slow Roads (Live)', url: '/images/real/slow-roads.jpg' },

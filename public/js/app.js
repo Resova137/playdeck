@@ -1,20 +1,22 @@
-import { api, showToast } from './api.js?v=4';
-import { t, getLang, toggleLang } from './i18n.js?v=4';
+import { api, showToast } from './api.js?v=5';
+import { t, getLang, toggleLang, catLabel } from './i18n.js?v=5';
 import {
   renderTrendingPanel,
   renderCategoryRail,
   renderCustomFilterDrawer,
   renderTasteStrip,
   renderMasonryBoard
-} from './components/masonry.js?v=4';
-import { DiscoveryDeckController } from './components/deck.js?v=4';
-import { SwipeController } from './components/swipe.js?v=4';
-import { RankingsController } from './components/rankings.js?v=4';
-import { OverlayController } from './components/detail.js?v=4';
-import { StudioController } from './components/studio.js?v=4';
+} from './components/masonry.js?v=5';
+import { DiscoveryDeckController } from './components/deck.js?v=5';
+import { SwipeController } from './components/swipe.js?v=5';
+import { RankingsController } from './components/rankings.js?v=5';
+import { OverlayController } from './components/detail.js?v=5';
+import { StudioController } from './components/studio.js?v=5';
 
 const state = {
   view: 'explore',
+  isAdmin: false,
+  adminConfigured: false,
   meta: null,
   allSites: [],
   sitesById: new Map(),
@@ -82,6 +84,63 @@ function setTrendingDrawer(open) {
   }
 }
 
+function syncAdminVisibility() {
+  const navStudio = document.getElementById('navStudio');
+  if (navStudio) navStudio.hidden = !state.isAdmin;
+}
+
+function openSubmitModal() {
+  const modal = document.getElementById('submitModal');
+  const sel = document.getElementById('pubSubCategory');
+  const statusEl = document.getElementById('pubSubStatus');
+  if (sel && state.meta?.categories) {
+    sel.innerHTML = state.meta.categories
+      .filter((c) => c.id !== 'all')
+      .map((c) => `<option value="${c.id}">${catLabel(c)}</option>`)
+      .join('');
+  }
+  if (statusEl) statusEl.textContent = '';
+  modal?.classList.add('is-open');
+  modal?.setAttribute('aria-hidden', 'false');
+}
+
+function closeSubmitModal() {
+  const modal = document.getElementById('submitModal');
+  modal?.classList.remove('is-open');
+  modal?.setAttribute('aria-hidden', 'true');
+}
+
+function openAdminLoginModal() {
+  const modal = document.getElementById('adminLoginModal');
+  const errEl = document.getElementById('adminLoginError');
+  const input = document.getElementById('adminPasswordInput');
+  if (errEl) {
+    errEl.textContent = state.adminConfigured
+      ? ''
+      : getLang() === 'zh'
+        ? '服务器尚未配置 ADMIN_PASSWORD，请先在 Render 的 Environment 中添加 ADMIN_PASSWORD 变量。'
+        : 'ADMIN_PASSWORD is not configured on this server yet. Add it in your Render Environment tab.';
+  }
+  if (input) input.value = '';
+  modal?.classList.add('is-open');
+  modal?.setAttribute('aria-hidden', 'false');
+  setTimeout(() => input?.focus(), 60);
+}
+
+function closeAdminLoginModal() {
+  const modal = document.getElementById('adminLoginModal');
+  modal?.classList.remove('is-open');
+  modal?.setAttribute('aria-hidden', 'true');
+}
+
+function handleAdminRoute() {
+  if (state.isAdmin) {
+    switchView('studio');
+  } else {
+    openAdminLoginModal();
+  }
+}
+
 async function init() {
   applyStaticI18n();
   const cb = getSharedCallbacks();
@@ -94,13 +153,21 @@ async function init() {
 
   bindNavigation();
   bindExploreControls();
+  bindPublicSubmitAndAdmin();
 
   await hydrateFromServer();
 
   const initialHash = window.location.hash.replace('#', '');
-  if (['explore', 'swipe', 'rankings', 'studio'].includes(initialHash)) {
+  if (initialHash === 'admin' || initialHash === 'studio') {
+    handleAdminRoute();
+  } else if (['explore', 'swipe', 'rankings'].includes(initialHash)) {
     switchView(initialHash, { skipHash: true });
   }
+
+  window.addEventListener('hashchange', () => {
+    const h = window.location.hash.replace('#', '');
+    if (h === 'admin' || h === 'studio') handleAdminRoute();
+  });
 
   window.addEventListener('resize', () => {
     clearTimeout(resizeDebounce);
@@ -114,6 +181,8 @@ async function init() {
 
 async function hydrateFromServer() {
   const boot = await api.getBootstrap();
+  state.isAdmin = Boolean(boot.isAdmin);
+  state.adminConfigured = Boolean(boot.adminConfigured);
   state.meta = boot.meta;
   state.allSites = boot.sites || [];
   state.sitesById = new Map(state.allSites.map((s) => [s.id, s]));
@@ -122,6 +191,7 @@ async function hydrateFromServer() {
   state.slots = boot.slots || [];
   state.taste = boot.meta?.taste || null;
 
+  syncAdminVisibility();
   updateSavedCountBadge(state.meta?.savedIds?.length || 0);
   renderCurrentView();
 }
@@ -265,15 +335,13 @@ function bindNavigation() {
     }
   });
 
-  document.getElementById('quickSubmitBtn')?.addEventListener('click', () => {
+  document.getElementById('publicSubmitBtn')?.addEventListener('click', () => {
     setTrendingDrawer(false);
-    switchView('studio');
-    studioCtrl.setTab('ingest');
+    openSubmitModal();
   });
 
   document.getElementById('emptySubmitBtn')?.addEventListener('click', () => {
-    switchView('studio');
-    studioCtrl.setTab('radar');
+    openSubmitModal();
   });
 
   document.getElementById('savedDrawerBtn')?.addEventListener('click', () => {
@@ -297,10 +365,92 @@ function bindNavigation() {
   });
 
   window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+      e.preventDefault();
+      handleAdminRoute();
+      return;
+    }
+    if (e.key === 'Escape') {
+      closeSubmitModal();
+      closeAdminLoginModal();
+    }
     if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
       e.preventDefault();
       searchInput?.focus();
     }
+  });
+}
+
+function bindPublicSubmitAndAdmin() {
+  const submitModal = document.getElementById('submitModal');
+  document.getElementById('closeSubmitModal')?.addEventListener('click', closeSubmitModal);
+  submitModal?.addEventListener('click', (e) => {
+    if (e.target === submitModal) closeSubmitModal();
+  });
+
+  document.getElementById('publicSubmitForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const statusEl = document.getElementById('pubSubStatus');
+    const btn = document.getElementById('pubSubSubmitBtn');
+    const payload = {
+      url: document.getElementById('pubSubUrl').value.trim(),
+      title: document.getElementById('pubSubTitle').value.trim(),
+      category: document.getElementById('pubSubCategory').value,
+      subtitle: document.getElementById('pubSubSubtitle').value.trim(),
+      creator: document.getElementById('pubSubCreator').value.trim()
+    };
+    btn.disabled = true;
+    if (statusEl) statusEl.textContent = '';
+    try {
+      await api.submitCommunitySite(payload);
+      e.target.reset();
+      closeSubmitModal();
+      showToast(t('publicSubmitSuccess'));
+    } catch (err) {
+      if (statusEl) {
+        statusEl.style.color = 'var(--coral)';
+        statusEl.textContent = err.message;
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  const adminModal = document.getElementById('adminLoginModal');
+  document.getElementById('closeAdminLoginModal')?.addEventListener('click', () => {
+    closeAdminLoginModal();
+    if (window.location.hash === '#admin' || window.location.hash === '#studio') {
+      history.replaceState(null, '', '#explore');
+    }
+  });
+  adminModal?.addEventListener('click', (e) => {
+    if (e.target === adminModal) closeAdminLoginModal();
+  });
+
+  document.getElementById('adminLoginForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pwd = document.getElementById('adminPasswordInput').value;
+    const errEl = document.getElementById('adminLoginError');
+    if (errEl) errEl.textContent = '';
+    try {
+      await api.adminLogin(pwd);
+      closeAdminLoginModal();
+      await hydrateFromServer();
+      switchView('studio');
+      showToast(getLang() === 'zh' ? '已登录站长后台 ✓' : 'Signed in to Owner Console ✓');
+    } catch (err) {
+      if (errEl) errEl.textContent = err.message;
+    }
+  });
+
+  document.getElementById('adminLogoutBtn')?.addEventListener('click', async () => {
+    await api.adminLogout().catch(() => {});
+    state.isAdmin = false;
+    state.crawlerStatus = null;
+    state.slots = [];
+    syncAdminVisibility();
+    switchView('explore');
+    showToast(getLang() === 'zh' ? '已安全退出站长后台' : 'Signed out of Owner Console');
   });
 }
 
@@ -415,6 +565,10 @@ function onCategoryChange(categoryId) {
 }
 
 function switchView(nextView, { skipHash = false } = {}) {
+  if (nextView === 'studio' && !state.isAdmin) {
+    openAdminLoginModal();
+    return;
+  }
   if (state.view === 'swipe' && nextView !== 'swipe') {
     swipeCtrl.pause();
   }

@@ -45,10 +45,13 @@ async function req(url, options = {}) {
   if (options.body && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
-  const res = await fetch(url, { ...options, headers });
+  const res = await fetch(url, { credentials: 'same-origin', ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
   }
   return data;
 }
@@ -56,6 +59,24 @@ async function req(url, options = {}) {
 export const api = {
   getBootstrap() {
     return req(`/api/bootstrap?sessionId=${encodeURIComponent(getSessionId())}`);
+  },
+  adminStatus() {
+    return req('/api/admin/status');
+  },
+  adminLogin(password) {
+    return req('/api/admin/login', {
+      method: 'POST',
+      body: JSON.stringify({ password })
+    });
+  },
+  adminLogout() {
+    return req('/api/admin/logout', { method: 'POST' });
+  },
+  submitCommunitySite(payload) {
+    return req('/api/submissions', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
   },
   getMeta() {
     return req(`/api/meta?sessionId=${encodeURIComponent(getSessionId())}`);

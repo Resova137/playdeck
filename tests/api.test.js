@@ -6,19 +6,20 @@ import { createApp } from '../server/app.js';
 let server;
 let baseUrl;
 let app;
+const TEST_ADMIN_PWD = 'test-secret-playdeck-2026';
 
 async function apiJson(path, options = {}) {
   const res = await fetch(`${baseUrl}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
   });
   const body = await res.json().catch(() => ({}));
-  return { status: res.status, body };
+  return { status: res.status, body, headers: res.headers };
 }
 
-describe('PlayDeck Full-Stack API (Refined Style C + Free Auto-Radar)', () => {
+describe('PlayDeck Full-Stack API (Security Auth + Community Queue + SEO)', () => {
   before(async () => {
-    app = createApp({ dbPath: ':memory:' });
+    app = createApp({ dbPath: ':memory:', adminPassword: TEST_ADMIN_PWD });
     server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const addr = server.address();
@@ -30,17 +31,17 @@ describe('PlayDeck Full-Stack API (Refined Style C + Free Auto-Radar)', () => {
     app.locals.db.close();
   });
 
-  it('serves health, bilingual meta, tag facets, and 4 free crawler sources', async () => {
+  it('serves health, bilingual meta, tag facets, and honest zeroed likes', async () => {
     const { status, body } = await apiJson('/api/health');
     assert.equal(status, 200);
     assert.equal(body.ok, true);
     assert.equal(body.stats.published, 16);
 
-    const meta = await apiJson('/api/meta');
-    assert.equal(meta.status, 200);
-    assert.equal(meta.body.kpis.totalSites, 16);
-    assert.ok(meta.body.tagFacets.length >= 10);
-    assert.equal(meta.body.freeSources.length, 4);
+    const boot = await apiJson('/api/bootstrap');
+    assert.equal(boot.status, 200);
+    assert.equal(boot.body.isAdmin, false);
+    assert.equal(boot.body.crawlerStatus, null);
+    assert.equal(boot.body.sites[0].likes_count, 0);
   });
 
   it('returns distinct Weibo-style trending lists across week, month, and year', async () => {
@@ -54,7 +55,6 @@ describe('PlayDeck Full-Stack API (Refined Style C + Free Auto-Radar)', () => {
 
     assert.equal(month.status, 200);
     assert.equal(year.status, 200);
-    // Top of year (Bruno Simon) differs from top of week (Fly.pieter.com)
     assert.notEqual(week.body.items[0].id, year.body.items[0].id);
   });
 
@@ -93,31 +93,98 @@ describe('PlayDeck Full-Stack API (Refined Style C + Free Auto-Radar)', () => {
     assert.equal(swipe.body.tasteSummary.topCategories[0].id, 'racing');
   });
 
-  it('exposes crawler status, blocks SSRF URLs, and supports CRUD + batch import', async () => {
-    const statusRes = await apiJson('/api/crawler/status');
+  it('blocks anonymous access to admin routes & queues public submissions as pending', async () => {
+    const anonCrawler = await apiJson('/api/crawler/status');
+    assert.equal(anonCrawler.status, 401);
+
+    const anonDelete = await apiJson('/api/sites/slow-roads', { method: 'DELETE' });
+    assert.equal(anonDelete.status, 401);
+
+    // Public community submission goes into pending review queue safely
+    const sub = await apiJson('/api/submissions', {
+      method: 'POST',
+      body: JSON.stringify({
+        url: 'https://patatap.com/',
+        title: 'Patatap Audio Visual',
+        category: 'physics-art',
+        subtitle: 'Keyboard sound & visual animation kit'
+      })
+    });
+    assert.equal(sub.status, 201);
+    assert.equal(sub.body.pending, true);
+
+    // Confirm pending submission does NOT appear on public catalog yet
+    const pubList = await apiJson('/api/sites?q=Patatap');
+    assert.equal(pubList.body.total, 0);
+
+    // Wrong password rejected
+    const badLogin = await apiJson('/api/admin/login', {
+      method: 'POST',
+      body: JSON.stringify({ password: 'wrong-password' })
+    });
+    assert.equal(badLogin.status, 401);
+
+    // Valid owner login sets HttpOnly cookie and unlocks admin routes + SSRF guard
+    const login = await apiJson('/api/admin/login', {
+      method: 'POST',
+      body: JSON.stringify({ password: TEST_ADMIN_PWD })
+    });
+    assert.equal(login.status, 200);
+    const cookie = login.headers.get('set-cookie')?.split(';')[0];
+    assert.ok(cookie && cookie.startsWith('pd_admin='));
+
+    const statusRes = await apiJson('/api/crawler/status', { headers: { Cookie: cookie } });
     assert.equal(statusRes.status, 200);
     assert.equal(statusRes.body.sources.length, 4);
-    assert.equal(statusRes.body.healthSummary.healthy, 16);
 
     const ssrf = await apiJson('/api/ingest/probe', {
       method: 'POST',
+      headers: { Cookie: cookie },
       body: JSON.stringify({ url: 'http://127.0.0.1:8080/secret' })
     });
     assert.equal(ssrf.status, 400);
 
-    const created = await apiJson('/api/sites', {
-      method: 'POST',
-      body: JSON.stringify({
-        url: 'https://weavesilk.com/',
-        title: 'Silk Generative Art',
-        subtitle: 'Interactive generative silk drawing canvas',
-        category: 'physics-art',
-        open_mode: 'hybrid',
-        tags: ['chill', 'audio-visual']
-      })
+    // Admin approves & then cleans up pending community submission
+    const approved = await apiJson(`/api/sites/${sub.body.id}`, {
+      method: 'PATCH',
+      headers: { Cookie: cookie },
+      body: JSON.stringify({ status: 'published' })
     });
-    assert.equal(created.status, 201);
-    const del = await apiJson(`/api/sites/${created.body.site.id}`, { method: 'DELETE' });
+    assert.equal(approved.status, 200);
+    assert.equal(approved.body.site.status, 'published');
+
+    const del = await apiJson(`/api/sites/${sub.body.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie }
+    });
     assert.equal(del.status, 200);
+  });
+
+  it('serves SEO robots.txt, dynamic sitemap.xml, SVG badge, and SSR /play/:slug & /category/:id pages', async () => {
+    const robots = await fetch(`${baseUrl}/robots.txt`);
+    assert.equal(robots.status, 200);
+    const robotsTxt = await robots.text();
+    assert.ok(robotsTxt.includes('Sitemap:'));
+    assert.ok(robotsTxt.includes('Disallow: /admin'));
+
+    const sitemap = await fetch(`${baseUrl}/sitemap.xml`);
+    assert.equal(sitemap.status, 200);
+    const xml = await sitemap.text();
+    assert.ok(xml.includes('/play/slow-roads'));
+    assert.ok(xml.includes('/category/racing'));
+
+    const badge = await fetch(`${baseUrl}/badge.svg`);
+    assert.equal(badge.status, 200);
+    assert.ok((await badge.text()).includes('PlayDeck'));
+
+    const gamePage = await fetch(`${baseUrl}/play/slow-roads`);
+    assert.equal(gamePage.status, 200);
+    const html = await gamePage.text();
+    assert.ok(html.includes('"@type":"VideoGame"'));
+    assert.ok(html.includes('Slow Roads'));
+
+    const catPage = await fetch(`${baseUrl}/category/racing`);
+    assert.equal(catPage.status, 200);
+    assert.ok((await catPage.text()).includes('"@type":"ItemList"'));
   });
 });

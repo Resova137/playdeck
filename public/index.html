@@ -3,12 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PlayDeck — Playable 3D Web & Indie Three.js Discovery</title>
-  <meta name="description" content="Swipe and discover real playable Three.js, WebGL, and AI-built browser games & 3D interactive worlds with real gameplay screenshots and $0 automated discovery." />
+  <title>PlayDeck — Swipe &amp; Play 3D Web Worlds, Three.js &amp; AI Browser Games</title>
+  <meta name="description" content="Swipe and play curated Three.js, WebGL, WebGPU, and AI-built browser games &amp; 3D interactive websites with real gameplay screenshots — zero download required." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="PlayDeck" />
+  <meta property="og:title" content="PlayDeck — Swipe &amp; Play 3D Web Worlds (Zero Download)" />
+  <meta property="og:description" content="Discover the coolest playable Three.js, WebGL, and AI browser worlds with real in-game previews and one-swipe discovery." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="PlayDeck — Swipe &amp; Play 3D Web Worlds" />
+  <meta name="twitter:description" content="Tinder-style discovery for playable Three.js, WebGL &amp; AI browser games — real gameplay screenshots, zero installs." />
+  <!-- PLAYDECK_DYNAMIC_HEAD -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=4" />
+  <link rel="stylesheet" href="/styles.css?v=5" />
 </head>
 <body data-view="explore">
   <div class="app-frame">
@@ -50,13 +58,14 @@
             <span data-i18n="navRankings">Charts</span>
           </button>
 
-          <button class="rail-item" data-nav="studio" id="navStudio">
+          <!-- Hidden from regular visitors; shown ONLY after owner logs in via /#admin -->
+          <button class="rail-item" data-nav="studio" id="navStudio" hidden>
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <circle cx="10" cy="10" r="6.8" stroke="currentColor" stroke-width="1.5" />
               <circle cx="10" cy="10" r="3" stroke="currentColor" stroke-width="1.5" />
               <path d="M10 10L15 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
             </svg>
-            <span data-i18n="navStudio">Radar</span>
+            <span data-i18n="navStudio">Admin</span>
           </button>
         </nav>
       </div>
@@ -100,7 +109,7 @@
               <span class="trending-preview-name" id="trendingTopPreview"></span>
               <span class="chev" aria-hidden="true">▾</span>
             </button>
-            <button class="btn-lime btn-sm" id="quickSubmitBtn" data-i18n="submitBtn">+ Add site</button>
+            <button class="btn-lime btn-sm" id="publicSubmitBtn" data-i18n="submitBtn">+ Submit game</button>
           </div>
         </div>
 
@@ -289,19 +298,22 @@
           </div>
         </section>
 
-        <!-- VIEW 4: FREE AUTO-RADAR CRAWLER & INGESTION HUB -->
-        <section class="view-section" id="viewStudio" aria-label="Auto-Radar & Ingestion">
+        <!-- VIEW 4: OWNER-ONLY ADMIN & AUTO-RADAR (Hidden from public visitors) -->
+        <section class="view-section" id="viewStudio" aria-label="Owner Admin">
           <div class="container">
             <div class="section-header">
               <div>
-                <h2 class="section-title" data-i18n="studioTitle">Auto-Radar &amp; Ingestion Hub</h2>
-                <p class="section-desc" data-i18n="studioDesc">Free automated hot-site discovery (HN · GitHub · Reddit · itch.io), smart URL prober &amp; link-rot patrol</p>
+                <h2 class="section-title" data-i18n="studioTitle">Owner Admin &amp; Auto-Radar</h2>
+                <p class="section-desc" data-i18n="studioDesc">Private operator console: free hot-site discovery (HN · GitHub · Reddit · itch.io), review queue &amp; featured slots</p>
               </div>
-              <div class="segmented-tabs" id="studioTabs">
-                <button class="seg-tab is-active" data-studio-tab="radar" data-i18n="tabRadar">Free auto-radar</button>
-                <button class="seg-tab" data-studio-tab="ingest" data-i18n="tabIngest">Smart URL import</button>
-                <button class="seg-tab" data-studio-tab="catalog" data-i18n="tabCatalog">Catalog &amp; batch</button>
-                <button class="seg-tab" data-studio-tab="monetization" data-i18n="tabSlots">Featured slots</button>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <div class="segmented-tabs" id="studioTabs">
+                  <button class="seg-tab is-active" data-studio-tab="radar" data-i18n="tabRadar">Free auto-radar</button>
+                  <button class="seg-tab" data-studio-tab="ingest" data-i18n="tabIngest">Smart URL import</button>
+                  <button class="seg-tab" data-studio-tab="catalog" data-i18n="tabCatalog">Catalog &amp; queue</button>
+                  <button class="seg-tab" data-studio-tab="monetization" data-i18n="tabSlots">Featured slots</button>
+                </div>
+                <button class="btn-chrome btn-sm" id="adminLogoutBtn" data-i18n="adminLogoutBtn">Sign out</button>
               </div>
             </div>
 
@@ -322,6 +334,71 @@
     <div class="sandbox-dialog" id="sandboxDialog"></div>
   </div>
 
+  <!-- Public Community Site Submission Modal (Goes to Pending Review Queue) -->
+  <div class="modal-backdrop" id="submitModal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="compact-dialog">
+      <div class="detail-head">
+        <div>
+          <h3 class="compact-title" data-i18n="publicSubmitTitle">Submit a playable 3D website</h3>
+          <p class="muted-text" style="margin:4px 0 0;" data-i18n="publicSubmitDesc">Built or found an awesome Three.js, WebGL, or AI browser world? Share it — our team reviews every submission before publishing.</p>
+        </div>
+        <button class="icon-close" id="closeSubmitModal" aria-label="Close">✕</button>
+      </div>
+      <form id="publicSubmitForm" class="compact-form">
+        <label class="field-group">
+          <span>URL *</span>
+          <input class="input-field" id="pubSubUrl" type="url" placeholder="https://your-3d-game.com" required />
+        </label>
+        <div class="form-grid">
+          <label class="field-group">
+            <span>Name *</span>
+            <input class="input-field" id="pubSubTitle" type="text" maxlength="80" placeholder="e.g. Drift Horizon 3D" required />
+          </label>
+          <label class="field-group">
+            <span>Category</span>
+            <select class="select-field" id="pubSubCategory"></select>
+          </label>
+        </div>
+        <label class="field-group">
+          <span>One-line hook</span>
+          <input class="input-field" id="pubSubSubtitle" type="text" maxlength="110" placeholder="What makes it fun to play in one sentence?" />
+        </label>
+        <label class="field-group">
+          <span>Creator / Handle (optional)</span>
+          <input class="input-field" id="pubSubCreator" type="text" maxlength="40" placeholder="@yourhandle" />
+        </label>
+        <div class="compact-actions">
+          <span class="muted-text" id="pubSubStatus"></span>
+          <button type="submit" class="btn-lime" id="pubSubSubmitBtn" data-i18n="publicSubmitBtn">Send for review</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Owner-Only Hidden Admin Login Modal (Triggered via /#admin or Ctrl+Shift+A) -->
+  <div class="modal-backdrop" id="adminLoginModal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="compact-dialog" style="max-width:440px;">
+      <div class="detail-head">
+        <div>
+          <h3 class="compact-title" data-i18n="adminLoginTitle">PlayDeck Owner Console</h3>
+          <p class="muted-text" style="margin:4px 0 0;" data-i18n="adminLoginDesc">Enter your server ADMIN_PASSWORD to access auto-crawler, moderation queue &amp; featured slots.</p>
+        </div>
+        <button class="icon-close" id="closeAdminLoginModal" aria-label="Close">✕</button>
+      </div>
+      <form id="adminLoginForm" class="compact-form">
+        <label class="field-group">
+          <span>ADMIN_PASSWORD</span>
+          <input class="input-field" id="adminPasswordInput" type="password" autocomplete="current-password" placeholder="••••••••••••" required />
+        </label>
+        <p class="muted-text" id="adminLoginError" style="color:var(--coral);margin:0;"></p>
+        <div class="compact-actions">
+          <span></span>
+          <button type="submit" class="btn-lime" data-i18n="adminLoginBtn">Sign in</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Saved Collection Slide-over Drawer -->
   <div class="drawer-backdrop" id="savedDrawerBackdrop" aria-hidden="true">
     <aside class="side-drawer" id="savedDrawer">
@@ -339,6 +416,6 @@
   <!-- Toast Stack -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js?v=4"></script>
+  <script type="module" src="/js/app.js?v=5"></script>
 </body>
 </html>

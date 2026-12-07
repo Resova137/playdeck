@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,14 @@ import {
 } from './recommender.js';
 import { probeSiteUrl, validateExternalUrl } from './ingestor.js';
 import { FREE_SOURCES, runAutoCrawl, runHealthPatrol } from './crawler.js';
+import {
+  getBaseUrl,
+  renderRobotsTxt,
+  renderSitemapXml,
+  renderFeaturedBadgeSvg,
+  renderSiteSeoPage,
+  renderCategorySeoPage
+} from './seo.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,15 +53,124 @@ function normalizeStringArray(val, fallback = []) {
   return fallback;
 }
 
-export function createApp({ dbPath } = {}) {
+function parseCookies(cookieHeader = '') {
+  const out = {};
+  for (const part of String(cookieHeader || '').split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    try {
+      out[k] = decodeURIComponent(v);
+    } catch {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function safeEqualString(a, b) {
+  const ba = Buffer.from(String(a || ''), 'utf8');
+  const bb = Buffer.from(String(b || ''), 'utf8');
+  if (ba.length === 0 || ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+export function createApp({ dbPath, adminPassword } = {}) {
   const db = initDatabase(dbPath);
   const app = express();
+  app.set('trust proxy', 1);
+
+  const configuredAdminPassword =
+    adminPassword !== undefined ? String(adminPassword) : String(process.env.ADMIN_PASSWORD || '').trim();
+  const cookieSecret = crypto
+    .createHash('sha256')
+    .update(configuredAdminPassword || crypto.randomBytes(32).toString('hex'))
+    .digest();
+
+  function signAdminToken(expMs) {
+    const payload = String(expMs);
+    const sig = crypto.createHmac('sha256', cookieSecret).update(payload).digest('hex');
+    return `${payload}.${sig}`;
+  }
+
+  function verifyAdminToken(token) {
+    if (!configuredAdminPassword || !token || typeof token !== 'string') return false;
+    const [expStr, sig] = token.split('.');
+    const exp = Number(expStr);
+    if (!exp || !sig || Date.now() > exp) return false;
+    const expected = crypto.createHmac('sha256', cookieSecret).update(expStr).digest('hex');
+    return safeEqualString(sig, expected);
+  }
+
+  function isAdminRequest(req) {
+    if (!configuredAdminPassword) return false;
+    const authHeader = String(req.headers.authorization || '');
+    if (authHeader.startsWith('Bearer ')) {
+      if (safeEqualString(authHeader.slice(7).trim(), configuredAdminPassword)) return true;
+    }
+    const headerToken = req.headers['x-admin-token'];
+    if (headerToken && safeEqualString(String(headerToken).trim(), configuredAdminPassword)) {
+      return true;
+    }
+    const cookies = parseCookies(req.headers.cookie);
+    return verifyAdminToken(cookies.pd_admin);
+  }
+
+  function requireAdmin(req, res, next) {
+    if (isAdminRequest(req)) return next();
+    return res.status(401).json({
+      error: configuredAdminPassword
+        ? 'Admin authentication required'
+        : 'Admin password is not configured on this server yet (set ADMIN_PASSWORD env var)',
+      configured: Boolean(configuredAdminPassword)
+    });
+  }
+
+  // Simple per-IP submission rate limiter (max 8 public suggestions per hour)
+  const submitLogByIp = new Map();
+  function checkSubmitRateLimit(ip) {
+    const now = Date.now();
+    const hourAgo = now - 3600 * 1000;
+    const list = (submitLogByIp.get(ip) || []).filter((ts) => ts > hourAgo);
+    if (list.length >= 8) {
+      submitLogByIp.set(ip, list);
+      return false;
+    }
+    list.push(now);
+    submitLogByIp.set(ip, list);
+    return true;
+  }
 
   app.use(express.json({ limit: '1mb' }));
 
   const publicDir = path.resolve(__dirname, '..', 'public');
+  const indexHtmlPath = path.join(publicDir, 'index.html');
+
+  function sendIndexHtml(req, res) {
+    let html = fs.readFileSync(indexHtmlPath, 'utf8');
+    const baseUrl = getBaseUrl(req);
+    const verifyCode = String(process.env.GOOGLE_SITE_VERIFICATION || '').trim();
+    const extraHead = [
+      `<link rel="canonical" href="${baseUrl}/" />`,
+      `<meta property="og:url" content="${baseUrl}/" />`,
+      `<meta property="og:image" content="${baseUrl}/images/og-cover.jpg" />`,
+      `<meta name="twitter:image" content="${baseUrl}/images/og-cover.jpg" />`,
+      verifyCode ? `<meta name="google-site-verification" content="${verifyCode.replace(/"/g, '&quot;')}" />` : ''
+    ]
+      .filter(Boolean)
+      .join('\n  ');
+    html = html.replace('<!-- PLAYDECK_DYNAMIC_HEAD -->', extraHead);
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('html').send(html);
+  }
+
+  // Serve dynamic SEO-injected index.html on root BEFORE static middleware
+  app.get('/', sendIndexHtml);
+
   app.use(
     express.static(publicDir, {
+      index: false,
       setHeaders(res, filePath) {
         if (/\.(html|js|css)$/i.test(filePath)) {
           res.setHeader('Cache-Control', 'no-store');
@@ -62,6 +180,196 @@ export function createApp({ dbPath } = {}) {
       }
     })
   );
+
+  // SEO Technical Endpoints: robots.txt, sitemap.xml, embeddable backlink badge, SSR /play/:slug & /category/:id
+  app.get('/robots.txt', (req, res) => {
+    res.type('text/plain').send(renderRobotsTxt(getBaseUrl(req)));
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const published = db
+      .prepare(`SELECT id, slug, created_at, updated_at FROM sites WHERE status = 'published' ORDER BY score_week DESC`)
+      .all();
+    res.type('application/xml').send(renderSitemapXml(getBaseUrl(req), published, CATEGORIES));
+  });
+
+  app.get('/badge.svg', (req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.type('image/svg+xml').send(renderFeaturedBadgeSvg());
+  });
+
+  app.get('/play/:slug', (req, res) => {
+    const key = String(req.params.slug || '').trim();
+    const row = db
+      .prepare(`SELECT * FROM sites WHERE status = 'published' AND (slug = ? OR id = ?) LIMIT 1`)
+      .get(key, key);
+    if (!row) return sendIndexHtml(req, res);
+    const site = hydrateSiteRow(row);
+    const similar = findSimilarSites(db, site, 4);
+    const category = CATEGORIES.find((c) => c.id === site.category);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('html').send(renderSiteSeoPage({ baseUrl: getBaseUrl(req), site, similar, category }));
+  });
+
+  app.get('/category/:id', (req, res) => {
+    const cat = CATEGORIES.find((c) => c.id === req.params.id && c.id !== 'all');
+    if (!cat) return sendIndexHtml(req, res);
+    const sites = db
+      .prepare(`SELECT * FROM sites WHERE status = 'published' AND category = ? ORDER BY score_week DESC`)
+      .all(cat.id)
+      .map(hydrateSiteRow);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('html').send(renderCategorySeoPage({ baseUrl: getBaseUrl(req), category: cat, sites }));
+  });
+
+  // Admin Auth Endpoints (Hidden from normal users; protected by ADMIN_PASSWORD)
+  app.get('/api/admin/status', (req, res) => {
+    res.json({
+      authenticated: isAdminRequest(req),
+      configured: Boolean(configuredAdminPassword)
+    });
+  });
+
+  app.post('/api/admin/login', (req, res) => {
+    if (!configuredAdminPassword) {
+      return res.status(503).json({
+        error: 'ADMIN_PASSWORD is not configured yet. Add ADMIN_PASSWORD in your Render Environment settings.',
+        configured: false
+      });
+    }
+    const pwd = String(req.body?.password || '');
+    if (!safeEqualString(pwd, configuredAdminPassword)) {
+      return res.status(401).json({ error: 'Invalid admin password' });
+    }
+    const maxAgeSec = 7 * 24 * 3600;
+    const token = signAdminToken(Date.now() + maxAgeSec * 1000);
+    const secureFlag = req.secure || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+    res.setHeader(
+      'Set-Cookie',
+      `pd_admin=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAgeSec}${secureFlag}`
+    );
+    res.json({ ok: true, authenticated: true });
+  });
+
+  app.post('/api/admin/logout', (req, res) => {
+    res.setHeader('Set-Cookie', 'pd_admin=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+    res.json({ ok: true, authenticated: false });
+  });
+
+  // Public Community Site Submission Endpoint (Strictly goes to pending moderation queue!)
+  app.post('/api/submissions', (req, res) => {
+    const ip = req.ip || 'unknown';
+    if (!checkSubmitRateLimit(ip)) {
+      return res.status(429).json({ error: 'Too many submissions. Please try again in an hour.' });
+    }
+
+    const body = req.body || {};
+    let parsedUrl;
+    try {
+      parsedUrl = validateExternalUrl(body.url);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+
+    const title = String(body.title || '').trim().slice(0, 80);
+    if (title.length < 2) {
+      return res.status(400).json({ error: 'Please enter the game or site name (at least 2 characters).' });
+    }
+
+    const domain = parsedUrl.hostname.replace(/^www\./, '').toLowerCase();
+    const dup = db
+      .prepare('SELECT id, status FROM sites WHERE lower(url) = lower(?) LIMIT 1')
+      .get(parsedUrl.toString());
+    if (dup) {
+      return res.status(409).json({ error: 'This URL is already in PlayDeck or awaiting review!' });
+    }
+
+    const id = slugify(title);
+    const validCategories = new Set(CATEGORIES.filter((c) => c.id !== 'all').map((c) => c.id));
+    const category = validCategories.has(body.category) ? body.category : '3d-worlds';
+    const subtitle = String(body.subtitle || `Playable 3D web experience on ${domain}`).trim().slice(0, 110);
+    const creator = String(body.creator || domain.split('.')[0]).trim().slice(0, 40);
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      INSERT INTO sites (
+        id, slug, title, title_en, subtitle, subtitle_en, url, domain, creator, creator_handle,
+        category, tags, tech_stack, cover_image, preview_video_url, aspect_ratio,
+        description, description_en, highlights, highlights_en, controls_hint, controls_en,
+        open_mode, embed_allowed, frame_policy_note, device_support, avg_session_min,
+        is_featured, is_sponsored, sponsor_label, status, source_name, source_url,
+        health_status, fail_count, last_checked_at, views_count, plays_count,
+        likes_count, saves_count, rating_avg, rating_count, trend_24h,
+        score_week, score_month, score_year, ambient_theme, created_at, updated_at
+      ) VALUES (
+        @id, @slug, @title, @title_en, @subtitle, @subtitle_en, @url, @domain, @creator, @creator_handle,
+        @category, @tags, @tech_stack, @cover_image, @preview_video_url, @aspect_ratio,
+        @description, @description_en, @highlights, @highlights_en, @controls_hint, @controls_en,
+        @open_mode, @embed_allowed, @frame_policy_note, @device_support, @avg_session_min,
+        @is_featured, @is_sponsored, @sponsor_label, @status, @source_name, @source_url,
+        @health_status, @fail_count, @last_checked_at, @views_count, @plays_count,
+        @likes_count, @saves_count, @rating_avg, @rating_count, @trend_24h,
+        @score_week, @score_month, @score_year, @ambient_theme, @created_at, @updated_at
+      )
+    `).run({
+      id,
+      slug: id,
+      title,
+      title_en: title,
+      subtitle,
+      subtitle_en: subtitle,
+      url: parsedUrl.toString(),
+      domain,
+      creator,
+      creator_handle: `@${creator.toLowerCase().replace(/\s+/g, '')}`.slice(0, 32),
+      category,
+      tags: JSON.stringify(['quick-play']),
+      tech_stack: JSON.stringify(['Three.js', 'WebGL']),
+      cover_image: '/images/real/lusion-lab.jpg',
+      preview_video_url: '',
+      aspect_ratio: '16:9',
+      description: subtitle,
+      description_en: subtitle,
+      highlights: JSON.stringify(['Community recommended playable 3D web site']),
+      highlights_en: JSON.stringify(['Community recommended playable 3D web site']),
+      controls_hint: 'Interactive directly in browser',
+      controls_en: 'Interactive directly in browser',
+      open_mode: 'direct',
+      embed_allowed: 0,
+      frame_policy_note: 'Community submission awaiting owner review.',
+      device_support: 'desktop-mobile',
+      avg_session_min: 10,
+      is_featured: 0,
+      is_sponsored: 0,
+      sponsor_label: '',
+      status: 'pending',
+      source_name: 'Community',
+      source_url: parsedUrl.toString(),
+      health_status: 'healthy',
+      fail_count: 0,
+      last_checked_at: now,
+      views_count: 0,
+      plays_count: 0,
+      likes_count: 0,
+      saves_count: 0,
+      rating_avg: 4.8,
+      rating_count: 0,
+      trend_24h: 15.0,
+      score_week: 18000,
+      score_month: 24000,
+      score_year: 30000,
+      ambient_theme: 'sunset-road',
+      created_at: now,
+      updated_at: now
+    });
+
+    res.status(201).json({
+      ok: true,
+      pending: true,
+      id,
+      message: 'Thanks! Your submission has entered the owner review queue.'
+    });
+  });
 
   // 0. Fast single-shot bootstrap payload for 0ms instant view/filter/language transitions
   app.get('/api/bootstrap', (req, res) => {
@@ -113,39 +421,48 @@ export function createApp({ dbPath } = {}) {
                   : ''
         }));
 
-    const runs = db
-      .prepare('SELECT * FROM crawl_runs ORDER BY id DESC LIMIT 12')
-      .all()
-      .map((r) => ({
-        ...r,
-        sources: JSON.parse(r.sources || '[]'),
-        errors: JSON.parse(r.errors_json || '[]')
-      }));
+    const admin = isAdminRequest(req);
+    const runs = admin
+      ? db
+          .prepare('SELECT * FROM crawl_runs ORDER BY id DESC LIMIT 12')
+          .all()
+          .map((r) => ({
+            ...r,
+            sources: JSON.parse(r.sources || '[]'),
+            errors: JSON.parse(r.errors_json || '[]')
+          }))
+      : [];
 
-    const healthSummary = db
-      .prepare(
-        `SELECT
-          SUM(CASE WHEN health_status = 'healthy' THEN 1 ELSE 0 END) AS healthy,
-          SUM(CASE WHEN health_status = 'degraded' THEN 1 ELSE 0 END) AS degraded,
-          SUM(CASE WHEN health_status = 'offline' THEN 1 ELSE 0 END) AS offline,
-          COUNT(*) AS total
-         FROM sites`
-      )
-      .get();
+    const healthSummary = admin
+      ? db
+          .prepare(
+            `SELECT
+              SUM(CASE WHEN health_status = 'healthy' THEN 1 ELSE 0 END) AS healthy,
+              SUM(CASE WHEN health_status = 'degraded' THEN 1 ELSE 0 END) AS degraded,
+              SUM(CASE WHEN health_status = 'offline' THEN 1 ELSE 0 END) AS offline,
+              COUNT(*) AS total
+             FROM sites`
+          )
+          .get()
+      : null;
 
-    const slots = db
-      .prepare(
-        `SELECT a.*, s.title AS site_title, s.title_en AS site_title_en, s.domain, s.cover_image
-         FROM ad_slots a JOIN sites s ON s.id = a.site_id`
-      )
-      .all()
-      .map((slot) => ({
-        ...slot,
-        active: Boolean(slot.active),
-        ctr: slot.impressions > 0 ? Number(((slot.clicks / slot.impressions) * 100).toFixed(2)) : 0
-      }));
+    const slots = admin
+      ? db
+          .prepare(
+            `SELECT a.*, s.title AS site_title, s.title_en AS site_title_en, s.domain, s.cover_image
+             FROM ad_slots a JOIN sites s ON s.id = a.site_id`
+          )
+          .all()
+          .map((slot) => ({
+            ...slot,
+            active: Boolean(slot.active),
+            ctr: slot.impressions > 0 ? Number(((slot.clicks / slot.impressions) * 100).toFixed(2)) : 0
+          }))
+      : [];
 
     res.json({
+      isAdmin: admin,
+      adminConfigured: Boolean(configuredAdminPassword),
       meta: {
         categories,
         tagFacets,
@@ -167,12 +484,14 @@ export function createApp({ dbPath } = {}) {
         month: buildWindow('score_month'),
         year: buildWindow('score_year')
       },
-      crawlerStatus: {
-        sources: FREE_SOURCES,
-        scheduleHours: Number(process.env.CRAWL_INTERVAL_HOURS ?? 6),
-        healthSummary,
-        recentRuns: runs
-      },
+      crawlerStatus: admin
+        ? {
+            sources: FREE_SOURCES,
+            scheduleHours: Number(process.env.CRAWL_INTERVAL_HOURS ?? 6),
+            healthSummary,
+            recentRuns: runs
+          }
+        : null,
       slots
     });
   });
@@ -548,8 +867,8 @@ export function createApp({ dbPath } = {}) {
     res.status(201).json({ ok: true, site: updated, reviews });
   });
 
-  // 9. Free Automated Multi-Source Crawler & Link-Rot Patrol Endpoints
-  app.get('/api/crawler/status', (req, res) => {
+  // 9. Free Automated Multi-Source Crawler & Link-Rot Patrol Endpoints (Admin Only)
+  app.get('/api/crawler/status', requireAdmin, (req, res) => {
     const runs = db
       .prepare('SELECT * FROM crawl_runs ORDER BY id DESC LIMIT 12')
       .all()
@@ -583,7 +902,7 @@ export function createApp({ dbPath } = {}) {
     });
   });
 
-  app.post('/api/crawler/run', async (req, res) => {
+  app.post('/api/crawler/run', requireAdmin, async (req, res) => {
     const {
       sources = ['hackernews', 'github', 'reddit', 'itchio'],
       maxImport = 5,
@@ -602,7 +921,7 @@ export function createApp({ dbPath } = {}) {
     }
   });
 
-  app.post('/api/crawler/health-check', async (req, res) => {
+  app.post('/api/crawler/health-check', requireAdmin, async (req, res) => {
     try {
       const limit = Math.min(40, Math.max(1, parseInt(req.body?.limit, 10) || 16));
       const report = await runHealthPatrol(db, { limit });
@@ -612,8 +931,8 @@ export function createApp({ dbPath } = {}) {
     }
   });
 
-  // 10. Smart Backend URL Probe & Header Analyzer
-  app.post('/api/ingest/probe', async (req, res) => {
+  // 10. Smart Backend URL Probe & Header Analyzer (Admin Only)
+  app.post('/api/ingest/probe', requireAdmin, async (req, res) => {
     const rawUrl = req.body?.url;
     try {
       const report = await probeSiteUrl(rawUrl);
@@ -623,8 +942,8 @@ export function createApp({ dbPath } = {}) {
     }
   });
 
-  // 11. Create / Ingest a New Site
-  app.post('/api/sites', (req, res) => {
+  // 11. Create / Ingest a New Site (Admin Only — public visitors use POST /api/submissions -> pending queue)
+  app.post('/api/sites', requireAdmin, (req, res) => {
     const body = req.body || {};
     let parsedUrl;
     try {
@@ -717,17 +1036,17 @@ export function createApp({ dbPath } = {}) {
       is_sponsored: body.is_sponsored ? 1 : 0,
       sponsor_label: String(body.sponsor_label || '').slice(0, 20),
       status,
-      source_name: String(body.source_name || 'Submitted').slice(0, 30),
+      source_name: String(body.source_name || 'Curated').slice(0, 30),
       source_url: parsedUrl.toString(),
       health_status: 'healthy',
       fail_count: 0,
       last_checked_at: now,
-      views_count: 120,
-      plays_count: 42,
-      likes_count: 18,
-      saves_count: 11,
+      views_count: 0,
+      plays_count: 0,
+      likes_count: 0,
+      saves_count: 0,
       rating_avg: 4.8,
-      rating_count: 1,
+      rating_count: 0,
       trend_24h: 28.0,
       score_week: 32000,
       score_month: 48000,
@@ -741,8 +1060,8 @@ export function createApp({ dbPath } = {}) {
     res.status(201).json({ ok: true, site: created });
   });
 
-  // 12. Batch JSON Import
-  app.post('/api/sites/batch', (req, res) => {
+  // 12. Batch JSON Import (Admin Only)
+  app.post('/api/sites/batch', requireAdmin, (req, res) => {
     const list = req.body?.items;
     if (!Array.isArray(list) || list.length === 0) {
       return res.status(400).json({ error: 'Provide a non-empty items array' });
@@ -826,12 +1145,12 @@ export function createApp({ dbPath } = {}) {
           health_status: 'healthy',
           fail_count: 0,
           last_checked_at: now,
-          views_count: 80,
-          plays_count: 24,
-          likes_count: 9,
-          saves_count: 6,
-          rating_avg: 4.7,
-          rating_count: 1,
+          views_count: 0,
+          plays_count: 0,
+          likes_count: 0,
+          saves_count: 0,
+          rating_avg: 4.8,
+          rating_count: 0,
           trend_24h: 18.0,
           score_week: 22000,
           score_month: 32000,
@@ -849,8 +1168,8 @@ export function createApp({ dbPath } = {}) {
     res.status(201).json({ ok: true, importedCount: inserted.length, insertedIds: inserted, errors });
   });
 
-  // 13. Admin Moderation & Slot Management
-  app.patch('/api/sites/:id', (req, res) => {
+  // 13. Admin Moderation & Slot Management (Admin Only)
+  app.patch('/api/sites/:id', requireAdmin, (req, res) => {
     const existing = db.prepare('SELECT * FROM sites WHERE id = ?').get(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Site not found' });
 
@@ -881,15 +1200,15 @@ export function createApp({ dbPath } = {}) {
     res.json({ ok: true, site: updated });
   });
 
-  app.delete('/api/sites/:id', (req, res) => {
+  app.delete('/api/sites/:id', requireAdmin, (req, res) => {
     const info = db.prepare('DELETE FROM sites WHERE id = ?').run(req.params.id);
     if (info.changes === 0) return res.status(404).json({ error: 'Site not found' });
     res.json({ ok: true, deletedId: req.params.id });
   });
 
-  app.get('/api/admin/overview', (req, res) => {
+  app.get('/api/admin/overview', requireAdmin, (req, res) => {
     const allSites = db
-      .prepare('SELECT * FROM sites ORDER BY created_at DESC')
+      .prepare('SELECT * FROM sites ORDER BY CASE WHEN status = \'pending\' THEN 0 ELSE 1 END, created_at DESC')
       .all()
       .map((r) => {
         const h = hydrateSiteRow(r);
@@ -927,7 +1246,7 @@ export function createApp({ dbPath } = {}) {
     res.json({ totals, sites: allSites, slots });
   });
 
-  app.patch('/api/admin/slots/:id', (req, res) => {
+  app.patch('/api/admin/slots/:id', requireAdmin, (req, res) => {
     const slot = db.prepare('SELECT * FROM ad_slots WHERE id = ?').get(req.params.id);
     if (!slot) return res.status(404).json({ error: 'Slot not found' });
 
@@ -958,7 +1277,7 @@ export function createApp({ dbPath } = {}) {
     if (req.path.startsWith('/api/')) {
       return res.status(404).json({ error: 'API endpoint not found' });
     }
-    res.sendFile(path.join(publicDir, 'index.html'));
+    sendIndexHtml(req, res);
   });
 
   app.locals.db = db;

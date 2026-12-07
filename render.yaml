@@ -13,3 +13,9 @@ services:
         value: production
       - key: CRAWL_INTERVAL_HOURS
         value: "6"
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: GOOGLE_SITE_VERIFICATION
+        sync: false
+      - key: SITE_URL
+        sync: false
