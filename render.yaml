@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: playdeck
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: CRAWL_INTERVAL_HOURS
+        value: "6"

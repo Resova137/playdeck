@@ -1,0 +1,11 @@
+services:
+  playdeck:
+    build: .
+    ports:
+      - "3456:3456"
+    environment:
+      - PORT=3456
+      - CRAWL_INTERVAL_HOURS=6
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

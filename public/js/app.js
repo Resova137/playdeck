@@ -1,0 +1,479 @@
+import { api, showToast } from './api.js?v=3';
+import { t, getLang, toggleLang } from './i18n.js?v=3';
+import {
+  renderTrendingPanel,
+  renderCategoryRail,
+  renderCustomFilterDrawer,
+  renderTasteStrip,
+  renderMasonryBoard
+} from './components/masonry.js?v=3';
+import { SwipeController } from './components/swipe.js?v=3';
+import { RankingsController } from './components/rankings.js?v=3';
+import { OverlayController } from './components/detail.js?v=3';
+import { StudioController } from './components/studio.js?v=3';
+
+const state = {
+  view: 'explore',
+  meta: null,
+  allSites: [],
+  sitesById: new Map(),
+  exploreItems: [],
+  trendingWindow: 'week',
+  trendingByWindow: { week: [], month: [], year: [] },
+  crawlerStatus: null,
+  slots: [],
+  taste: null,
+  filterDrawerOpen: false,
+  filters: {
+    q: '',
+    category: 'all',
+    tags: [],
+    tagMode: 'all',
+    tech: '',
+    openMode: 'all',
+    source: 'all',
+    sort: 'recommended'
+  }
+};
+
+let swipeCtrl;
+let rankingsCtrl;
+let overlayCtrl;
+let studioCtrl;
+let searchDebounce = null;
+let resizeDebounce = null;
+
+function applyStaticI18n() {
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (key) el.textContent = t(key);
+  });
+  const search = document.getElementById('globalSearch');
+  if (search) search.placeholder = t('searchPlaceholder');
+
+  const langBtn = document.getElementById('langToggleBtn');
+  if (langBtn) langBtn.textContent = getLang() === 'zh' ? '中' : 'EN';
+}
+
+function getSharedCallbacks() {
+  return {
+    onLaunch: handleLaunch,
+    onOpenDetail: (id) => overlayCtrl.openDetail(id, state.meta?.tagFacets || [], state.allSites),
+    onToggleLike: handleToggleLike,
+    onToggleSave: handleToggleSave,
+    onCatalogChanged: hydrateFromServer,
+    getState: () => state
+  };
+}
+
+async function init() {
+  applyStaticI18n();
+  const cb = getSharedCallbacks();
+
+  swipeCtrl = new SwipeController(cb);
+  rankingsCtrl = new RankingsController(cb);
+  overlayCtrl = new OverlayController(cb);
+  studioCtrl = new StudioController(cb);
+
+  bindNavigation();
+  bindExploreControls();
+
+  await hydrateFromServer();
+
+  const initialHash = window.location.hash.replace('#', '');
+  if (['explore', 'swipe', 'rankings', 'studio'].includes(initialHash)) {
+    switchView(initialHash, { skipHash: true });
+  }
+
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeDebounce);
+    resizeDebounce = setTimeout(() => {
+      if (state.view === 'explore') {
+        renderMasonryBoard(state.exploreItems, getSharedCallbacks());
+      }
+    }, 150);
+  });
+}
+
+async function hydrateFromServer() {
+  const boot = await api.getBootstrap();
+  state.meta = boot.meta;
+  state.allSites = boot.sites || [];
+  state.sitesById = new Map(state.allSites.map((s) => [s.id, s]));
+  state.trendingByWindow = boot.trending || { week: [], month: [], year: [] };
+  state.crawlerStatus = boot.crawlerStatus || null;
+  state.slots = boot.slots || [];
+  state.taste = boot.meta?.taste || null;
+
+  updateSavedCountBadge(state.meta?.savedIds?.length || 0);
+  renderCurrentView();
+}
+
+function computeFilteredExploreItems() {
+  let list = [...state.allSites];
+  const f = state.filters;
+
+  if (f.category && f.category !== 'all') {
+    list = list.filter((s) => s.category === f.category);
+  }
+  if (f.openMode && f.openMode !== 'all') {
+    list = list.filter((s) => s.open_mode === f.openMode);
+  }
+  if (f.source && f.source !== 'all') {
+    list = list.filter((s) => String(s.source_name || '').toLowerCase() === f.source.toLowerCase());
+  }
+  if (f.tech) {
+    const tq = f.tech.toLowerCase();
+    list = list.filter((s) => (s.tech_stack || []).some((x) => x.toLowerCase().includes(tq)));
+  }
+  if (f.tags.length > 0) {
+    list = list.filter((s) => {
+      const set = new Set((s.tags || []).map((x) => x.toLowerCase()));
+      return f.tagMode === 'any'
+        ? f.tags.some((tag) => set.has(tag.toLowerCase()))
+        : f.tags.every((tag) => set.has(tag.toLowerCase()));
+    });
+  }
+  if (f.q) {
+    const terms = f.q.toLowerCase().split(/\s+/).filter(Boolean);
+    list = list.filter((s) => {
+      const hay = [
+        s.title, s.title_en, s.subtitle, s.subtitle_en,
+        s.description, s.description_en, s.creator, s.domain,
+        s.category, s.source_name, ...(s.tags || []), ...(s.tech_stack || [])
+      ].join(' ').toLowerCase();
+      return terms.every((term) => hay.includes(term));
+    });
+  }
+
+  switch (f.sort) {
+    case 'hot':
+      list.sort((a, b) => (b.hot_score || 0) - (a.hot_score || 0));
+      break;
+    case 'rising':
+      list.sort((a, b) => (b.trend_24h || 0) - (a.trend_24h || 0));
+      break;
+    case 'newest':
+      list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      break;
+    case 'most_saved':
+      list.sort((a, b) => (b.saves_count || 0) - (a.saves_count || 0));
+      break;
+    case 'recommended':
+    default:
+      list.sort((a, b) => (b.personal_score || b.hot_score || 0) - (a.personal_score || a.hot_score || 0));
+      break;
+  }
+
+  return list;
+}
+
+function renderExploreInstant() {
+  const cb = getSharedCallbacks();
+  renderTrendingPanel(state.trendingByWindow[state.trendingWindow] || [], {
+    onOpenDetail: cb.onOpenDetail,
+    onLaunch: handleLaunch
+  });
+  renderCategoryRail(state.meta?.categories || [], state.filters.category, onCategoryChange);
+  state.exploreItems = computeFilteredExploreItems();
+  renderCustomFilterDrawer(state.meta, state.filters, state.exploreItems.length, filterCallbacks());
+  renderTasteStrip(state.taste, state.filters.sort, state.meta?.categories || []);
+  renderMasonryBoard(state.exploreItems, cb);
+}
+
+function renderCurrentView() {
+  if (state.view === 'explore') {
+    renderExploreInstant();
+  } else if (state.view === 'swipe') {
+    swipeCtrl.load(state.meta?.categories || [], state.allSites);
+  } else if (state.view === 'rankings') {
+    rankingsCtrl.load(state.allSites);
+  } else if (state.view === 'studio') {
+    studioCtrl.load(state.meta?.categories || [], {
+      crawlerStatus: state.crawlerStatus,
+      sites: state.allSites,
+      slots: state.slots
+    });
+  }
+}
+
+function bindNavigation() {
+  document.querySelectorAll('[data-nav]').forEach((btn) => {
+    btn.addEventListener('click', () => switchView(btn.dataset.nav));
+  });
+
+  document.getElementById('brandHome')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    switchView('explore');
+  });
+
+  document.getElementById('quickSyncBtn')?.addEventListener('click', () => {
+    switchView('studio');
+    studioCtrl.setTab('radar');
+  });
+
+  document.getElementById('quickSubmitBtn')?.addEventListener('click', () => {
+    switchView('studio');
+    studioCtrl.setTab('ingest');
+  });
+
+  document.getElementById('emptySubmitBtn')?.addEventListener('click', () => {
+    switchView('studio');
+    studioCtrl.setTab('radar');
+  });
+
+  document.getElementById('savedDrawerBtn')?.addEventListener('click', () => {
+    overlayCtrl.openSavedDrawer(state.meta?.categories || [], state.allSites, state.taste);
+  });
+
+  document.getElementById('langToggleBtn')?.addEventListener('click', () => {
+    toggleLang();
+    applyStaticI18n();
+    renderCurrentView();
+  });
+
+  const searchInput = document.getElementById('globalSearch');
+  searchInput?.addEventListener('input', () => {
+    state.filters.q = searchInput.value.trim();
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(() => {
+      if (state.view !== 'explore') switchView('explore');
+      else renderExploreInstant();
+    }, 100);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+      e.preventDefault();
+      searchInput?.focus();
+    }
+  });
+}
+
+function filterCallbacks() {
+  return {
+    onToggleTag(tagId) {
+      const idx = state.filters.tags.indexOf(tagId);
+      if (idx >= 0) state.filters.tags.splice(idx, 1);
+      else state.filters.tags.push(tagId);
+      renderExploreInstant();
+    },
+    onToggleTech(techName) {
+      state.filters.tech = state.filters.tech === techName ? '' : techName;
+      renderExploreInstant();
+    },
+    onRemoveFilter(type, val) {
+      if (type === 'tag') state.filters.tags = state.filters.tags.filter((x) => x !== val);
+      if (type === 'tech') state.filters.tech = '';
+      if (type === 'openMode') state.filters.openMode = 'all';
+      if (type === 'source') state.filters.source = 'all';
+      renderExploreInstant();
+    }
+  };
+}
+
+function bindExploreControls() {
+  document.getElementById('trendingTabs')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-window]');
+    if (!btn) return;
+    state.trendingWindow = btn.dataset.window;
+    document.querySelectorAll('#trendingTabs .seg-tab').forEach((el) =>
+      el.classList.toggle('is-active', el.dataset.window === state.trendingWindow)
+    );
+    renderTrendingPanel(state.trendingByWindow[state.trendingWindow] || [], {
+      onOpenDetail: (id) => overlayCtrl.openDetail(id, state.meta?.tagFacets || [], state.allSites),
+      onLaunch: handleLaunch
+    });
+    // Silent live refresh if network available
+    api.getTrending(state.trendingWindow)
+      .then((res) => {
+        if (res?.items?.length) {
+          state.trendingByWindow[state.trendingWindow] = res.items;
+          if (state.view === 'explore') {
+            renderTrendingPanel(res.items, {
+              onOpenDetail: (id) => overlayCtrl.openDetail(id, state.meta?.tagFacets || [], state.allSites),
+              onLaunch: handleLaunch
+            });
+          }
+        }
+      })
+      .catch(() => {});
+  });
+
+  document.getElementById('toggleFilterDrawer')?.addEventListener('click', (e) => {
+    state.filterDrawerOpen = !state.filterDrawerOpen;
+    const drawer = document.getElementById('filterDrawer');
+    if (drawer) drawer.hidden = !state.filterDrawerOpen;
+    e.currentTarget.setAttribute('aria-expanded', String(state.filterDrawerOpen));
+  });
+
+  document.getElementById('tagModeToggle')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-tag-mode]');
+    if (!btn) return;
+    state.filters.tagMode = btn.dataset.tagMode;
+    renderExploreInstant();
+  });
+
+  document.getElementById('modeChips')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-open-mode]');
+    if (!btn) return;
+    state.filters.openMode = btn.dataset.openMode;
+    renderExploreInstant();
+  });
+
+  document.getElementById('sourceChips')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-source]');
+    if (!btn) return;
+    state.filters.source = btn.dataset.source;
+    renderExploreInstant();
+  });
+
+  document.getElementById('sortSelect')?.addEventListener('change', (e) => {
+    state.filters.sort = e.target.value;
+    renderExploreInstant();
+  });
+
+  const resetAll = () => {
+    state.filters = {
+      q: '',
+      category: 'all',
+      tags: [],
+      tagMode: 'all',
+      tech: '',
+      openMode: 'all',
+      source: 'all',
+      sort: 'recommended'
+    };
+    const s = document.getElementById('globalSearch');
+    if (s) s.value = '';
+    const sortEl = document.getElementById('sortSelect');
+    if (sortEl) sortEl.value = 'recommended';
+    renderExploreInstant();
+  };
+
+  document.getElementById('resetFiltersBtn')?.addEventListener('click', resetAll);
+  document.getElementById('clearDrawerFilters')?.addEventListener('click', resetAll);
+}
+
+function onCategoryChange(categoryId) {
+  state.filters.category = categoryId;
+  renderExploreInstant();
+}
+
+function switchView(nextView, { skipHash = false } = {}) {
+  if (state.view === 'swipe' && nextView !== 'swipe') {
+    swipeCtrl.pause();
+  }
+  state.view = nextView;
+  document.body.dataset.view = nextView;
+  if (!skipHash) history.replaceState(null, '', `#${nextView}`);
+
+  document.querySelectorAll('[data-nav]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.nav === nextView);
+  });
+
+  document.getElementById('viewExplore')?.classList.toggle('is-active', nextView === 'explore');
+  document.getElementById('viewSwipe')?.classList.toggle('is-active', nextView === 'swipe');
+  document.getElementById('viewRankings')?.classList.toggle('is-active', nextView === 'rankings');
+  document.getElementById('viewStudio')?.classList.toggle('is-active', nextView === 'studio');
+
+  renderCurrentView();
+}
+
+async function handleLaunch(siteId, { preferSandbox = false, slotId = '' } = {}) {
+  const site = state.sitesById.get(siteId);
+  if (!site) return;
+
+  site.plays_count = (site.plays_count || 0) + 1;
+  api.interact(site.id, 'play_click', slotId)
+    .then((res) => {
+      if (res?.site) syncSiteEverywhere(res.site, res.taste, res.savedIds);
+    })
+    .catch(() => {});
+
+  if (preferSandbox && site.open_mode === 'hybrid') {
+    overlayCtrl.openSandbox(site);
+    return;
+  }
+
+  let targetUrl = site.url;
+  try {
+    const u = new URL(site.url);
+    if (!u.searchParams.has('ref')) u.searchParams.set('ref', 'playdeck');
+    targetUrl = u.toString();
+  } catch {
+    // keep raw url
+  }
+  window.open(targetUrl, '_blank', 'noopener,noreferrer');
+  showToast(t('toastLaunched'));
+}
+
+function syncSiteEverywhere(updatedSite, taste, savedIds) {
+  state.sitesById.set(updatedSite.id, updatedSite);
+  state.allSites = state.allSites.map((x) => (x.id === updatedSite.id ? { ...x, ...updatedSite } : x));
+  if (taste) state.taste = taste;
+  if (savedIds) updateSavedCountBadge(savedIds.length);
+  swipeCtrl.syncItemState(updatedSite);
+}
+
+async function handleToggleLike(siteId) {
+  const existing = state.sitesById.get(siteId);
+  if (!existing) return null;
+  const nextLiked = !existing.liked;
+  const optimistic = {
+    ...existing,
+    liked: nextLiked,
+    likes_count: Math.max(0, (existing.likes_count || 0) + (nextLiked ? 1 : -1))
+  };
+  syncSiteEverywhere(optimistic);
+  if (state.view === 'explore') renderExploreInstant();
+  if (nextLiked) showToast(t('toastLiked'));
+
+  try {
+    const res = await api.interact(siteId, nextLiked ? 'like' : 'unlike');
+    if (res?.site) {
+      syncSiteEverywhere(res.site, res.taste, res.savedIds);
+      if (state.view === 'explore') renderExploreInstant();
+      return res.site;
+    }
+  } catch {
+    // keep optimistic local state smoothly
+  }
+  return optimistic;
+}
+
+async function handleToggleSave(siteId) {
+  const existing = state.sitesById.get(siteId);
+  if (!existing) return null;
+  const nextSaved = !existing.saved;
+  const optimistic = {
+    ...existing,
+    saved: nextSaved,
+    saves_count: Math.max(0, (existing.saves_count || 0) + (nextSaved ? 1 : -1))
+  };
+  syncSiteEverywhere(optimistic);
+  updateSavedCountBadge(state.allSites.filter((s) => s.saved).length);
+  if (state.view === 'explore') renderExploreInstant();
+  showToast(nextSaved ? t('toastSaved') : t('toastUnsaved'));
+
+  try {
+    const res = await api.interact(siteId, nextSaved ? 'save' : 'unsave');
+    if (res?.site) {
+      syncSiteEverywhere(res.site, res.taste, res.savedIds);
+      if (state.view === 'explore') renderExploreInstant();
+      return res.site;
+    }
+  } catch {
+    // keep optimistic local state smoothly
+  }
+  return optimistic;
+}
+
+function updateSavedCountBadge(count) {
+  const el = document.getElementById('savedCountBadge');
+  if (el) el.textContent = String(count);
+}
+
+init().catch((err) => {
+  console.error('Init failed:', err);
+});

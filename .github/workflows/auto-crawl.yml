@@ -1,0 +1,46 @@
+name: Free Auto-Crawl & Link Health Patrol
+
+on:
+  schedule:
+    # Runs automatically every 6 hours for $0 on GitHub Actions
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      max_import:
+        description: 'Max new sites to import this run'
+        default: '8'
+
+permissions:
+  contents: write
+
+jobs:
+  sync-hot-sites:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Crawl free open sources (HN, GitHub, Reddit, itch.io)
+        env:
+          CRAWL_MAX_IMPORT: ${{ github.event.inputs.max_import || '8' }}
+        run: node --no-warnings scripts/run-crawl.js crawl
+
+      - name: Run automated link-rot health check
+        run: node --no-warnings scripts/run-crawl.js health
+
+      - name: Commit updated SQLite snapshot (if changed)
+        run: |
+          git config user.name "playdeck-bot"
+          git config user.email "bot@playdeck.local"
+          git add data/playdeck.db
+          git diff --staged --quiet || git commit -m "chore: auto-sync trending 3D web sites"
+          git push || true

@@ -1,0 +1,19 @@
+{
+  "name": "playdeck",
+  "version": "1.0.0",
+  "description": "PlayDeck — Playable Three.js, WebGL & AI 3D Web Discovery Platform with $0 Free Multi-Source Auto-Crawler",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node --no-warnings server/index.js",
+    "dev": "node --no-warnings --watch server/index.js",
+    "crawl": "node --no-warnings scripts/run-crawl.js crawl",
+    "health-patrol": "node --no-warnings scripts/run-crawl.js health",
+    "test": "node --no-warnings --test tests/*.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
