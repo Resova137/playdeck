@@ -1,16 +1,17 @@
-import { api, showToast } from './api.js?v=3';
-import { t, getLang, toggleLang } from './i18n.js?v=3';
+import { api, showToast } from './api.js?v=4';
+import { t, getLang, toggleLang } from './i18n.js?v=4';
 import {
   renderTrendingPanel,
   renderCategoryRail,
   renderCustomFilterDrawer,
   renderTasteStrip,
   renderMasonryBoard
-} from './components/masonry.js?v=3';
-import { SwipeController } from './components/swipe.js?v=3';
-import { RankingsController } from './components/rankings.js?v=3';
-import { OverlayController } from './components/detail.js?v=3';
-import { StudioController } from './components/studio.js?v=3';
+} from './components/masonry.js?v=4';
+import { DiscoveryDeckController } from './components/deck.js?v=4';
+import { SwipeController } from './components/swipe.js?v=4';
+import { RankingsController } from './components/rankings.js?v=4';
+import { OverlayController } from './components/detail.js?v=4';
+import { StudioController } from './components/studio.js?v=4';
 
 const state = {
   view: 'explore',
@@ -20,6 +21,7 @@ const state = {
   exploreItems: [],
   trendingWindow: 'week',
   trendingByWindow: { week: [], month: [], year: [] },
+  trendingDrawerOpen: false,
   crawlerStatus: null,
   slots: [],
   taste: null,
@@ -36,6 +38,7 @@ const state = {
   }
 };
 
+let deckCtrl;
 let swipeCtrl;
 let rankingsCtrl;
 let overlayCtrl;
@@ -66,10 +69,24 @@ function getSharedCallbacks() {
   };
 }
 
+function setTrendingDrawer(open) {
+  state.trendingDrawerOpen = Boolean(open);
+  const drawer = document.getElementById('trendingDrawer');
+  const toggleBtn = document.getElementById('trendingToggleBtn');
+  if (drawer) {
+    drawer.hidden = !state.trendingDrawerOpen;
+    drawer.classList.toggle('is-open', state.trendingDrawerOpen);
+  }
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-expanded', String(state.trendingDrawerOpen));
+  }
+}
+
 async function init() {
   applyStaticI18n();
   const cb = getSharedCallbacks();
 
+  deckCtrl = new DiscoveryDeckController(cb);
   swipeCtrl = new SwipeController(cb);
   rankingsCtrl = new RankingsController(cb);
   overlayCtrl = new OverlayController(cb);
@@ -170,8 +187,12 @@ function computeFilteredExploreItems() {
 
 function renderExploreInstant() {
   const cb = getSharedCallbacks();
+  deckCtrl?.setSites(state.allSites);
   renderTrendingPanel(state.trendingByWindow[state.trendingWindow] || [], {
-    onOpenDetail: cb.onOpenDetail,
+    onOpenDetail: (id) => {
+      setTrendingDrawer(false);
+      cb.onOpenDetail(id);
+    },
     onLaunch: handleLaunch
   });
   renderCategoryRail(state.meta?.categories || [], state.filters.category, onCategoryChange);
@@ -182,6 +203,15 @@ function renderExploreInstant() {
 }
 
 function renderCurrentView() {
+  // Always keep topbar trending preview synced
+  renderTrendingPanel(state.trendingByWindow[state.trendingWindow] || [], {
+    onOpenDetail: (id) => {
+      setTrendingDrawer(false);
+      overlayCtrl.openDetail(id, state.meta?.tagFacets || [], state.allSites);
+    },
+    onLaunch: handleLaunch
+  });
+
   if (state.view === 'explore') {
     renderExploreInstant();
   } else if (state.view === 'swipe') {
@@ -199,20 +229,44 @@ function renderCurrentView() {
 
 function bindNavigation() {
   document.querySelectorAll('[data-nav]').forEach((btn) => {
-    btn.addEventListener('click', () => switchView(btn.dataset.nav));
+    btn.addEventListener('click', () => {
+      setTrendingDrawer(false);
+      switchView(btn.dataset.nav);
+    });
   });
 
   document.getElementById('brandHome')?.addEventListener('click', (e) => {
     e.preventDefault();
+    setTrendingDrawer(false);
     switchView('explore');
   });
 
-  document.getElementById('quickSyncBtn')?.addEventListener('click', () => {
-    switchView('studio');
-    studioCtrl.setTab('radar');
+  document.getElementById('trendingToggleBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setTrendingDrawer(!state.trendingDrawerOpen);
+  });
+
+  document.getElementById('closeTrendingDrawer')?.addEventListener('click', () => {
+    setTrendingDrawer(false);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!state.trendingDrawerOpen) return;
+    const drawer = document.getElementById('trendingDrawer');
+    const toggleBtn = document.getElementById('trendingToggleBtn');
+    if (drawer && !drawer.contains(e.target) && toggleBtn && !toggleBtn.contains(e.target)) {
+      setTrendingDrawer(false);
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.trendingDrawerOpen) {
+      setTrendingDrawer(false);
+    }
   });
 
   document.getElementById('quickSubmitBtn')?.addEventListener('click', () => {
+    setTrendingDrawer(false);
     switchView('studio');
     studioCtrl.setTab('ingest');
   });

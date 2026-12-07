@@ -1,5 +1,5 @@
-import { api, esc, formatNum, showToast } from '../api.js?v=3';
-import { t, siteTitle, siteDesc, siteControls, tagLabel, catLabel, getLang } from '../i18n.js?v=3';
+import { api, esc, formatNum, showToast } from '../api.js?v=4';
+import { t, siteTitle, siteDesc, siteControls, tagLabel, catLabel, getLang } from '../i18n.js?v=4';
 
 export class OverlayController {
   constructor(callbacks) {
@@ -51,7 +51,7 @@ export class OverlayController {
     this.detailDialog.innerHTML = `
       <div class="detail-left">
         <div class="detail-media-wrap">
-          <img src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" onerror="this.src='/images/lusion_lab.jpg'" />
+          <img src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" onerror="this.src='/images/real/lusion-lab.jpg'" />
         </div>
         <div class="detail-policy-bar">
           <strong>${zh ? '打开策略：' : 'Launch mode: '}${esc(isHybrid ? t('modeHybrid') : t('modeDirect'))}</strong>
@@ -83,7 +83,7 @@ export class OverlayController {
               : ''
           }
           <button class="btn-chrome" id="detailLikeBtn">
-            ${site.liked ? '♥ ' + esc(t('detailLiked')) : '♡ ' + esc(t('detailLike'))} (${formatNum(site.likes_count)})
+            ${site.liked ? '♥ ' + esc(t('detailLiked')) : '♡ ' + esc(t('detailLike'))}${site.likes_count > 0 ? ` (${formatNum(site.likes_count)})` : ''}
           </button>
           <button class="btn-chrome" id="detailSaveBtn">
             ${site.saved ? '★ ' + esc(t('detailSaved')) : '☆ ' + esc(t('detailSave'))}
@@ -91,9 +91,9 @@ export class OverlayController {
         </div>
 
         <div class="detail-stats-row">
-          <div><div class="detail-stat-val">${formatNum(site.plays_count)}</div><div class="detail-stat-lbl">${zh ? '游玩' : 'Plays'}</div></div>
-          <div><div class="detail-stat-val">${formatNum(site.saves_count)}</div><div class="detail-stat-lbl">${zh ? '收藏' : 'Saves'}</div></div>
-          <div><div class="detail-stat-val">★ ${site.rating_avg}</div><div class="detail-stat-lbl">${site.rating_count}</div></div>
+          <div><div class="detail-stat-val">${formatNum(site.score_week || site.hot_score)}</div><div class="detail-stat-lbl">${zh ? '全网热度' : 'Web buzz'}</div></div>
+          <div><div class="detail-stat-val">${formatNum(site.plays_count)}</div><div class="detail-stat-lbl">${zh ? '站内开玩' : 'Plays'}</div></div>
+          <div><div class="detail-stat-val">${formatNum(site.saves_count)}</div><div class="detail-stat-lbl">${zh ? '站内收藏' : 'Saves'}</div></div>
           <div><div class="detail-stat-val">${site.avg_session_min}m</div><div class="detail-stat-lbl">${zh ? '均时长' : 'Avg'}</div></div>
         </div>
 
@@ -116,7 +116,7 @@ export class OverlayController {
               .map(
                 (sim) => `
                 <div class="similar-card" data-sim-id="${esc(sim.id)}">
-                  <img src="${esc(sim.cover_image)}" alt="${esc(siteTitle(sim))}" onerror="this.src='/images/lusion_lab.jpg'" />
+                  <img src="${esc(sim.cover_image)}" alt="${esc(siteTitle(sim))}" onerror="this.src='/images/real/lusion-lab.jpg'" />
                   <div style="min-width:0;">
                     <strong>${esc(siteTitle(sim))}</strong>
                     <span>${esc(sim.tech_stack?.[0] || 'WebGL')} · ${formatNum(sim.plays_count)}</span>
@@ -295,7 +295,7 @@ export class OverlayController {
           .map(
             (site) => `
             <div class="similar-card" style="padding:10px;" data-saved-detail="${esc(site.id)}">
-              <img src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" style="width:64px;height:52px;" onerror="this.src='/images/lusion_lab.jpg'" />
+              <img src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" style="width:64px;height:52px;" onerror="this.src='/images/real/lusion-lab.jpg'" />
               <div style="flex:1;min-width:0;">
                 <strong style="font-size:0.88rem;">${esc(siteTitle(site))}</strong>
                 <span style="display:block;margin-top:2px;">${esc(site.domain)}</span>

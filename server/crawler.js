@@ -53,16 +53,16 @@ const BLOCKED_DOMAINS = new Set([
 ]);
 
 const FALLBACK_COVERS_BY_CAT = {
-  racing: '/images/polytrack.jpg',
-  '3d-worlds': '/images/lusion_lab.jpg',
-  sandbox: '/images/townscaper.jpg',
-  'ai-native': '/images/fly_pieter.jpg',
-  'physics-art': '/images/webgl_fluid.jpg',
-  action: '/images/krunker.jpg',
-  '3d-tools': '/images/spline_3d.jpg'
+  racing: '/images/real/polytrack.jpg',
+  '3d-worlds': '/images/real/lusion-lab.jpg',
+  sandbox: '/images/real/townscaper-web.jpg',
+  'ai-native': '/images/real/fly-pieter.jpg',
+  'physics-art': '/images/real/webgl-fluid.jpg',
+  action: '/images/real/krunker-io.jpg',
+  '3d-tools': '/images/real/spline-3d.jpg'
 };
 
-const ASPECT_CYCLE = ['3:4', '4:3', '1:1', '16:9'];
+const ASPECT_CYCLE = ['16:9', '4:3', '1:1'];
 const VALID_CATS = new Set(CATEGORIES.filter((c) => c.id !== 'all').map((c) => c.id));
 
 function isPlayableCandidateUrl(rawUrl) {
@@ -383,7 +383,7 @@ export async function runAutoCrawl(
       const cover =
         report.detected_og_image && /^https:\/\//i.test(report.detected_og_image)
           ? report.detected_og_image
-          : FALLBACK_COVERS_BY_CAT[category] || '/images/lusion_lab.jpg';
+          : FALLBACK_COVERS_BY_CAT[category] || '/images/real/lusion-lab.jpg';
 
       const baseScore = Math.max(12000, Math.min(95000, Number(cand.scoreHint) || 24000));
       const aspect = ASPECT_CYCLE[importedSites.length % ASPECT_CYCLE.length];
@@ -425,12 +425,12 @@ export async function runAutoCrawl(
         health_status: 'healthy',
         fail_count: 0,
         last_checked_at: now,
-        views_count: Math.round(baseScore * 0.4),
-        plays_count: Math.round(baseScore * 0.14),
-        likes_count: Math.round(baseScore * 0.045),
-        saves_count: Math.round(baseScore * 0.03),
-        rating_avg: 4.7,
-        rating_count: 12,
+        views_count: 0,
+        plays_count: 0,
+        likes_count: 0,
+        saves_count: 0,
+        rating_avg: 4.8,
+        rating_count: 0,
         trend_24h: Number((22 + Math.random() * 42).toFixed(1)),
         score_week: baseScore,
         score_month: Math.round(baseScore * 1.4),

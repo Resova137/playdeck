@@ -4,15 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PlayDeck — Playable 3D Web & Indie Three.js Discovery</title>
-  <meta name="description" content="Discover the best playable Three.js, WebGL, and AI-built browser games & 3D interactive worlds. Multi-tag custom filtering, weekly/monthly/yearly trending radar, and free automated discovery." />
+  <meta name="description" content="Swipe and discover real playable Three.js, WebGL, and AI-built browser games & 3D interactive worlds with real gameplay screenshots and $0 automated discovery." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=3" />
+  <link rel="stylesheet" href="/styles.css?v=4" />
 </head>
 <body data-view="explore">
   <div class="app-frame">
-    <!-- Left Slim Vertical Icon Rail (Refined Style C) -->
+    <!-- Left Slim Vertical Icon Rail -->
     <aside class="side-rail" id="sideRail" aria-label="Primary navigation">
       <div class="rail-top">
         <a href="#explore" class="rail-brand" id="brandHome" title="PlayDeck">
@@ -32,7 +32,7 @@
               <rect x="3" y="12" width="6" height="5" rx="1.6" stroke="currentColor" stroke-width="1.6" />
               <rect x="11" y="9.5" width="6" height="7.5" rx="1.6" stroke="currentColor" stroke-width="1.6" />
             </svg>
-            <span data-i18n="navExplore">Explore</span>
+            <span data-i18n="navExplore">Discover</span>
           </button>
 
           <button class="rail-item" data-nav="swipe" id="navSwipe">
@@ -75,7 +75,7 @@
 
     <!-- Main Right Canvas -->
     <div class="app-content">
-      <!-- Clean Breathable Header -->
+      <!-- Clean Topbar with Collapsible Trending Trigger -->
       <header class="topbar" id="topbar">
         <div class="topbar-inner">
           <div class="topbar-brand-mobile">
@@ -93,35 +93,53 @@
           </label>
 
           <div class="topbar-actions">
-            <button class="btn-chrome btn-sm" id="quickSyncBtn" title="Free Auto-Radar">
+            <!-- Collapsible Trending Hot Radar Pill (Keeps Homepage Clean & Anti-Overload!) -->
+            <button class="btn-chrome btn-sm trending-trigger" id="trendingToggleBtn" aria-expanded="false">
               <span class="live-dot" aria-hidden="true"></span>
-              <span data-i18n="navStudio">Radar</span>
+              <span data-i18n="trendingTitle">Trending</span>
+              <span class="trending-preview-name" id="trendingTopPreview"></span>
+              <span class="chev" aria-hidden="true">▾</span>
             </button>
             <button class="btn-lime btn-sm" id="quickSubmitBtn" data-i18n="submitBtn">+ Add site</button>
           </div>
         </div>
-      </header>
 
-      <main class="main-shell" id="mainShell">
-        <!-- VIEW 1: XIAOHONGSHU MASONRY DISCOVERY + WEIBO HOT RADAR -->
-        <section class="view-section is-active" id="viewExplore" aria-label="Explore">
-          <div class="container">
-            <!-- Weibo-Style Hot Trending Panel (Week / Month / Year) -->
-            <section class="trending-panel" id="trendingPanel" aria-label="Trending radar">
-              <div class="trending-head">
-                <div class="trending-title-wrap">
-                  <span class="live-dot"></span>
-                  <h1 class="trending-heading" data-i18n="trendingTitle">Trending radar</h1>
-                  <span class="trending-sub" data-i18n="trendingSub">Most played & rising interactive web worlds</span>
-                </div>
+        <!-- Expandable Frosted-Glass Trending Hot Drawer (Separated from Masonry Cards!) -->
+        <div class="trending-dropdown-wrap" id="trendingDrawer" hidden>
+          <div class="trending-panel-inner">
+            <div class="trending-head">
+              <div class="trending-title-wrap">
+                <span class="live-dot"></span>
+                <h2 class="trending-heading" data-i18n="trendingTitle">Trending radar</h2>
+                <span class="trending-sub" data-i18n="trendingSub">Community buzz across week, month &amp; year</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                 <div class="segmented-tabs" id="trendingTabs" role="tablist">
                   <button class="seg-tab is-active" data-window="week" data-i18n="winWeek">This week</button>
                   <button class="seg-tab" data-window="month" data-i18n="winMonth">This month</button>
                   <button class="seg-tab" data-window="year" data-i18n="winYear">This year</button>
                 </div>
+                <button class="icon-close" id="closeTrendingDrawer" aria-label="Close">✕</button>
               </div>
-              <div class="trending-grid" id="trendingGrid"></div>
-            </section>
+            </div>
+            <div class="trending-grid" id="trendingGrid"></div>
+          </div>
+        </div>
+      </header>
+
+      <main class="main-shell" id="mainShell">
+        <!-- VIEW 1: STAGE 1 (TINDER SWIPE DECK) + STAGE 2 (FROSTED-GLASS MASONRY WALL) -->
+        <section class="view-section is-active" id="viewExplore" aria-label="Discover">
+          <div class="container">
+            <!-- Stage 1: Anti-Overload Tinder-Style Swipe Deck -->
+            <section class="deck-hero" id="tinderDeckMount" aria-label="Instant discovery deck"></section>
+
+            <!-- Quiet Divider into Full Catalog -->
+            <div class="catalog-divider" id="catalogSectionStart">
+              <div class="divider-line"></div>
+              <span class="divider-label" data-i18n="browseAllLabel">Browse all playable sites</span>
+              <div class="divider-line"></div>
+            </div>
 
             <!-- Clean Single-Row Category Strip + Collapsible Custom Filter Drawer -->
             <div class="discover-toolbar" id="filterBar">
@@ -145,7 +163,7 @@
                 </div>
               </div>
 
-              <!-- Expandable Powerful Multi-Tag Custom Filter Panel -->
+              <!-- Expandable Multi-Tag Custom Filter Panel -->
               <div class="filter-drawer" id="filterDrawer" hidden>
                 <div class="filter-row">
                   <div class="filter-row-head">
@@ -189,14 +207,13 @@
                 </div>
               </div>
 
-              <!-- Active Custom Filter Chips Bar (only visible when filters active) -->
               <div class="active-filters-strip" id="activeFiltersStrip" hidden></div>
             </div>
 
             <!-- Live Personalization Signal Strip -->
             <div class="taste-strip" id="tasteStrip" hidden></div>
 
-            <!-- Breathable Xiaohongshu Masonry Grid -->
+            <!-- Frosted-Glass Xiaohongshu Masonry Grid -->
             <div class="masonry-board" id="masonryBoard" aria-live="polite"></div>
 
             <!-- Empty State -->
@@ -211,7 +228,7 @@
           </div>
         </section>
 
-        <!-- VIEW 2: REELS / TIKTOK VERTICAL SWIPE (VIDEO-CLIP READY) -->
+        <!-- VIEW 2: REELS / TIKTOK VERTICAL SWIPE -->
         <section class="view-section view-swipe" id="viewSwipe" aria-label="Reels">
           <div class="swipe-shell">
             <div class="swipe-topbar">
@@ -225,7 +242,7 @@
               <button class="swipe-arrow" id="swipePrevBtn" title="Previous (↑)">
                 <svg viewBox="0 0 20 20" fill="none"><path d="M5 12.5L10 7.5L15 12.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
               </button>
-              <span class="swipe-counter" id="swipeCounter">1 / 16</span>
+              <span class="swipe-counter" id="swipeCounter">1 / 20</span>
               <button class="swipe-arrow" id="swipeNextBtn" title="Next (↓)">
                 <svg viewBox="0 0 20 20" fill="none"><path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
               </button>
@@ -257,7 +274,7 @@
             <div class="section-header">
               <div>
                 <h2 class="section-title" data-i18n="rankTitle">Top playable charts</h2>
-                <p class="section-desc" data-i18n="rankDesc">Ranked by real launch clicks, saves, ratings, and 24h momentum</p>
+                <p class="section-desc" data-i18n="rankDesc">Community buzz index + real plays and saves</p>
               </div>
               <div class="segmented-tabs" id="rankingBoardTabs" role="tablist">
                 <button class="seg-tab is-active" data-board="hot" data-i18n="boardHot">Overall hot</button>
@@ -322,6 +339,6 @@
   <!-- Toast Stack -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js?v=3"></script>
+  <script type="module" src="/js/app.js?v=4"></script>
 </body>
 </html>

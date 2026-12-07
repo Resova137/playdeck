@@ -25,17 +25,17 @@ export function computeHotScore(site) {
     1,
     (Date.now() - new Date(site.created_at).getTime()) / (3600 * 1000)
   );
-  const engagement =
-    site.plays_count * 2.8 +
-    site.saves_count * 2.4 +
-    site.likes_count * 1.35 +
-    site.rating_count * 8;
-  const gravity = Math.pow(ageHours + 24, 0.35);
+  const liveEngagement =
+    (site.plays_count || 0) * 650 +
+    (site.saves_count || 0) * 520 +
+    (site.likes_count || 0) * 320;
+  const communityBuzz = (site.score_week || 20000) * 1.15;
+  const gravity = Math.pow(ageHours + 24, 0.25);
   const momentumBoost = (site.trend_24h || 0) * 1450;
   const qualityMultiplier = 0.78 + ((site.rating_avg || 4.5) / 5) * 0.32;
   const featuredBonus = site.is_featured ? 9000 : 0;
 
-  return Math.round(((engagement / gravity) * qualityMultiplier + momentumBoost + featuredBonus) / 10);
+  return Math.round((((communityBuzz + liveEngagement) / gravity) * qualityMultiplier + momentumBoost + featuredBonus) / 10);
 }
 
 /**

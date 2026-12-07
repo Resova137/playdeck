@@ -656,7 +656,7 @@ export function createApp({ dbPath } = {}) {
     const aspectRatio = ['3:4', '4:3', '1:1', '16:9'].includes(body.aspect_ratio) ? body.aspect_ratio : '4:3';
     const deviceSupport = body.device_support === 'desktop-first' ? 'desktop-first' : 'desktop-mobile';
     const status = body.status === 'pending' ? 'pending' : 'published';
-    const coverImage = String(body.cover_image || '').trim() || '/images/lusion_lab.jpg';
+    const coverImage = String(body.cover_image || '').trim() || '/images/real/lusion-lab.jpg';
     const previewVideo = String(body.preview_video_url || '').trim();
     const now = new Date().toISOString();
 
@@ -803,7 +803,7 @@ export function createApp({ dbPath } = {}) {
           category: validCategories.has(item.category) ? item.category : '3d-worlds',
           tags: JSON.stringify(normalizeStringArray(item.tags, ['quick-play'])),
           tech_stack: JSON.stringify(normalizeStringArray(item.tech_stack, ['Three.js', 'WebGL'])),
-          cover_image: String(item.cover_image || '/images/spline_3d.jpg'),
+          cover_image: String(item.cover_image || '/images/real/spline-3d.jpg'),
           preview_video_url: String(item.preview_video_url || ''),
           aspect_ratio: ['3:4', '4:3', '1:1', '16:9'].includes(item.aspect_ratio) ? item.aspect_ratio : '4:3',
           description: String(item.description || subtitle).slice(0, 400),

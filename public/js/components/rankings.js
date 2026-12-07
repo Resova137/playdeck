@@ -1,5 +1,5 @@
-import { api, esc, formatNum } from '../api.js?v=3';
-import { t, siteTitle, siteSubtitle } from '../i18n.js?v=3';
+import { api, esc, formatNum } from '../api.js?v=4';
+import { t, siteTitle, siteSubtitle } from '../i18n.js?v=4';
 
 export class RankingsController {
   constructor(callbacks) {
@@ -64,7 +64,7 @@ export class RankingsController {
           (site) => `
           <article class="podium-card" data-rank-detail="${esc(site.id)}">
             <div class="podium-cover">
-              <img src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" onerror="this.src='/images/lusion_lab.jpg'" />
+              <img src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" onerror="this.src='/images/real/lusion-lab.jpg'" />
               <span class="rank-medal rank-${site.rank}">#${site.rank}</span>
             </div>
             <div class="podium-body">
@@ -73,7 +73,7 @@ export class RankingsController {
                 <p class="xhs-sub" style="margin:4px 0 0;">${esc(siteSubtitle(site))}</p>
               </div>
               <div class="podium-metrics">
-                <span>${formatNum(site.plays_count)} ${esc(t('playsUnit'))}</span>
+                <span>${formatNum(site.score_week || site.hot_score)} ${esc(t('buzzUnit'))}</span>
                 <span class="trend-up">+${Number(site.trend_24h || 0).toFixed(1)}%</span>
               </div>
               <div style="display:flex;gap:8px;margin-top:4px;">
@@ -97,13 +97,13 @@ export class RankingsController {
           (site) => `
           <div class="rank-row" data-rank-detail="${esc(site.id)}">
             <div class="rank-num">${String(site.rank).padStart(2, '0')}</div>
-            <img class="rank-thumb" src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" loading="lazy" onerror="this.src='/images/lusion_lab.jpg'" />
+            <img class="rank-thumb" src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" loading="lazy" onerror="this.src='/images/real/lusion-lab.jpg'" />
             <div class="rank-info">
               <h4>${esc(siteTitle(site))}</h4>
               <p>${esc(siteSubtitle(site))}</p>
             </div>
             <div class="rank-stat hide-md">${esc(site.tech_stack?.[0] || 'WebGL')}</div>
-            <div class="rank-stat">${formatNum(site.plays_count)} ${esc(t('playsUnit'))}</div>
+            <div class="rank-stat">${formatNum(site.score_week || site.hot_score)} ${esc(t('buzzUnit'))}</div>
             <div class="rank-stat trend-up hide-md">+${Number(site.trend_24h || 0).toFixed(1)}%</div>
             <div style="display:flex;justify-content:flex-end;">
               <button class="btn-chrome btn-sm" data-rank-play="${esc(site.id)}" data-mode="${esc(site.open_mode)}">

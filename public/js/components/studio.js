@@ -1,13 +1,13 @@
-import { api, esc, formatNum, showToast } from '../api.js?v=3';
-import { t, catLabel, getLang, siteTitle } from '../i18n.js?v=3';
+import { api, esc, formatNum, showToast } from '../api.js?v=4';
+import { t, catLabel, getLang, siteTitle } from '../i18n.js?v=4';
 
 const COVER_PRESETS = [
-  { label: 'Coastal Sunset (3:4)', url: '/images/slowroads.jpg' },
-  { label: 'Island Flight (16:9)', url: '/images/fly_pieter.jpg' },
-  { label: 'Toy Diorama (1:1)', url: '/images/bruno_simon.jpg' },
-  { label: 'Molten Fluid (3:4)', url: '/images/webgl_fluid.jpg' },
-  { label: 'Starfield (3:4)', url: '/images/stars_100k.jpg' },
-  { label: 'Chrome Sculpture (3:4)', url: '/images/lusion_lab.jpg' }
+  { label: 'Slow Roads (Live)', url: '/images/real/slow-roads.jpg' },
+  { label: 'Fly.pieter.com (Live)', url: '/images/real/fly-pieter.jpg' },
+  { label: 'Bruno Simon 3D (Live)', url: '/images/real/bruno-simon.jpg' },
+  { label: 'WebGL Fluid (Live)', url: '/images/real/webgl-fluid.jpg' },
+  { label: 'PolyTrack (Live)', url: '/images/real/polytrack.jpg' },
+  { label: 'Lusion Lab (Live)', url: '/images/real/lusion-lab.jpg' }
 ];
 
 const SAMPLE_URLS = [
@@ -448,7 +448,7 @@ export class StudioController {
           tech_stack: ['WebGL', 'Web Audio'],
           tags: ['audio-visual', 'quick-play'],
           open_mode: 'direct',
-          cover_image: '/images/webgl_fluid.jpg'
+          cover_image: '/images/real/webgl-fluid.jpg'
         }
       ],
       null,

@@ -1,11 +1,11 @@
-import { esc, formatNum } from '../api.js?v=3';
-import { t, siteTitle, siteSubtitle, catLabel, tagLabel, getLang } from '../i18n.js?v=3';
+import { esc, formatNum } from '../api.js?v=4';
+import { t, siteTitle, siteSubtitle, catLabel, tagLabel, getLang } from '../i18n.js?v=4';
 
 const RATIO_HEIGHT_WEIGHT = {
-  '3:4': 1.38,
-  '1:1': 1.05,
-  '4:3': 0.85,
-  '16:9': 0.72
+  '3:4': 0.92,
+  '1:1': 0.88,
+  '4:3': 0.86,
+  '16:9': 0.74
 };
 
 function getColumnCount(width) {
@@ -16,6 +16,11 @@ function getColumnCount(width) {
 }
 
 export function renderTrendingPanel(items, { onOpenDetail, onLaunch }) {
+  const preview = document.getElementById('trendingTopPreview');
+  if (preview && items && items.length > 0) {
+    preview.textContent = `#1 ${siteTitle(items[0])}`;
+  }
+
   const grid = document.getElementById('trendingGrid');
   if (!grid) return;
 
@@ -40,7 +45,7 @@ export function renderTrendingPanel(items, { onOpenDetail, onLaunch }) {
             ${badgeHtml}
           </div>
           <div class="trend-right">
-            <span class="trend-metric">${formatNum(site.window_score || site.plays_count)}</span>
+            <span class="trend-metric">${formatNum(site.window_score || site.score_week)} ${esc(t('buzzUnit'))}</span>
             <button class="trend-go" data-trend-play="${esc(site.id)}" title="${esc(t('playNow'))}">↗</button>
           </div>
         </div>
@@ -272,7 +277,7 @@ function renderCardHTML(site) {
   return `
     <article class="xhs-card" data-site-id="${esc(site.id)}" tabindex="0">
       <div class="xhs-media" data-ratio="${esc(site.aspect_ratio || '3:4')}">
-        <img src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" loading="lazy" onerror="this.src='/images/lusion_lab.jpg'" />
+        <img src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" loading="lazy" onerror="this.src='/images/real/lusion-lab.jpg'" />
         <div class="card-badges">
           <span class="mode-badge ${isHybrid ? 'is-hybrid' : 'is-direct'}">${esc(modeLabel)}</span>
         </div>
@@ -300,7 +305,7 @@ function renderCardHTML(site) {
           </span>
           <button class="like-inline ${site.liked ? 'is-liked' : ''}" data-quick-like="${esc(site.id)}" aria-label="Like">
             <span>${site.liked ? '♥' : '♡'}</span>
-            <span>${formatNum(site.likes_count)}</span>
+            ${site.likes_count > 0 ? `<span>${formatNum(site.likes_count)}</span>` : ''}
           </button>
         </div>
       </div>

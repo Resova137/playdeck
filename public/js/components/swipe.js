@@ -1,6 +1,6 @@
-import { api, esc, formatNum, showToast } from '../api.js?v=3';
-import { t, siteTitle, siteDesc, siteControls, siteHighlights, catLabel } from '../i18n.js?v=3';
-import { Ambient3DController } from './ambient3d.js?v=3';
+import { api, esc, formatNum, showToast } from '../api.js?v=4';
+import { t, siteTitle, siteDesc, siteControls, siteHighlights, catLabel } from '../i18n.js?v=4';
+import { Ambient3DController } from './ambient3d.js?v=4';
 
 export class SwipeController {
   constructor(callbacks) {
@@ -204,7 +204,7 @@ export class SwipeController {
     const initial = (site.creator || 'P').slice(0, 1).toUpperCase();
     const mediaHtml = site.preview_video_url
       ? `<video class="swipe-visual-video" src="${esc(site.preview_video_url)}" poster="${esc(site.cover_image)}" autoplay muted loop playsinline></video>`
-      : `<img class="swipe-visual-img" src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" onerror="this.src='/images/lusion_lab.jpg'" />`;
+      : `<img class="swipe-visual-img" src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" onerror="this.src='/images/real/lusion-lab.jpg'" />`;
 
     return `
       <article class="swipe-slide" data-slide-index="${idx}" data-site-id="${esc(site.id)}">
@@ -261,7 +261,7 @@ export class SwipeController {
               </div>
               <div class="swipe-domain-line">
                 <span>${esc(site.tech_stack?.[0] || 'WebGL')} · ${esc(site.source_name || 'Curated')}</span>
-                <span>★ ${site.rating_avg} · ${formatNum(site.plays_count)} ${esc(t('playsUnit'))}</span>
+                <span>${formatNum(site.score_week || site.hot_score)} ${esc(t('buzzUnit'))}</span>
               </div>
             </div>
           </div>
@@ -270,11 +270,11 @@ export class SwipeController {
         <div class="swipe-action-rail">
           <button class="rail-btn ${site.liked ? 'is-liked' : ''}" data-swipe-like="${esc(site.id)}">
             <span class="rail-circle">${site.liked ? '♥' : '♡'}</span>
-            <span data-rail-like-count="${esc(site.id)}">${formatNum(site.likes_count)}</span>
+            <span data-rail-like-count="${esc(site.id)}">${site.likes_count > 0 ? formatNum(site.likes_count) : esc(t('detailLike'))}</span>
           </button>
           <button class="rail-btn ${site.saved ? 'is-saved' : ''}" data-swipe-save="${esc(site.id)}">
             <span class="rail-circle">${site.saved ? '★' : '☆'}</span>
-            <span data-rail-save-count="${esc(site.id)}">${formatNum(site.saves_count)}</span>
+            <span data-rail-save-count="${esc(site.id)}">${site.saves_count > 0 ? formatNum(site.saves_count) : esc(t('detailSave'))}</span>
           </button>
           <button class="rail-btn" data-swipe-comments="${esc(site.id)}">
             <span class="rail-circle">💬</span>
@@ -334,7 +334,7 @@ export class SwipeController {
       likeBtn.classList.toggle('is-liked', Boolean(updatedSite.liked));
       likeBtn.querySelector('.rail-circle').textContent = updatedSite.liked ? '♥' : '♡';
       const cnt = likeBtn.querySelector('[data-rail-like-count]');
-      if (cnt) cnt.textContent = formatNum(updatedSite.likes_count);
+      if (cnt) cnt.textContent = updatedSite.likes_count > 0 ? formatNum(updatedSite.likes_count) : t('detailLike');
     }
 
     const saveBtn = this.viewport?.querySelector(`[data-swipe-save="${CSS.escape(updatedSite.id)}"]`);
@@ -342,7 +342,7 @@ export class SwipeController {
       saveBtn.classList.toggle('is-saved', Boolean(updatedSite.saved));
       saveBtn.querySelector('.rail-circle').textContent = updatedSite.saved ? '★' : '☆';
       const cnt = saveBtn.querySelector('[data-rail-save-count]');
-      if (cnt) cnt.textContent = formatNum(updatedSite.saves_count);
+      if (cnt) cnt.textContent = updatedSite.saves_count > 0 ? formatNum(updatedSite.saves_count) : t('detailSave');
     }
   }
 

@@ -165,7 +165,9 @@ function syncSeedBilingualFields(db) {
     UPDATE sites
     SET title_en = ?, subtitle_en = ?, description_en = ?, controls_en = ?,
         highlights_en = ?, tags = ?, source_name = ?, source_url = ?,
-        score_week = ?, score_month = ?, score_year = ?, health_status = COALESCE(NULLIF(health_status, ''), 'healthy')
+        score_week = ?, score_month = ?, score_year = ?, aspect_ratio = ?,
+        cover_image = CASE WHEN cover_image LIKE '/images/real/%' THEN cover_image ELSE ? END,
+        health_status = COALESCE(NULLIF(health_status, ''), 'healthy')
     WHERE id = ?
   `);
   for (const s of SEED_SITES) {
@@ -181,6 +183,8 @@ function syncSeedBilingualFields(db) {
       s.score_week || 50000,
       s.score_month || 180000,
       s.score_year || 800000,
+      s.aspect_ratio || '4:3',
+      s.cover_image,
       s.id
     );
   }
