@@ -1,17 +1,17 @@
-import { api, showToast } from './api.js?v=5';
-import { t, getLang, toggleLang, catLabel } from './i18n.js?v=5';
+import { api, showToast } from './api.js?v=6';
+import { t, getLang, toggleLang, catLabel } from './i18n.js?v=6';
 import {
   renderTrendingPanel,
   renderCategoryRail,
   renderCustomFilterDrawer,
   renderTasteStrip,
   renderMasonryBoard
-} from './components/masonry.js?v=5';
-import { DiscoveryDeckController } from './components/deck.js?v=5';
-import { SwipeController } from './components/swipe.js?v=5';
-import { RankingsController } from './components/rankings.js?v=5';
-import { OverlayController } from './components/detail.js?v=5';
-import { StudioController } from './components/studio.js?v=5';
+} from './components/masonry.js?v=6';
+import { DiscoveryDeckController } from './components/deck.js?v=6';
+import { SwipeController } from './components/swipe.js?v=6';
+import { RankingsController } from './components/rankings.js?v=6';
+import { OverlayController } from './components/detail.js?v=6';
+import { StudioController } from './components/studio.js?v=6';
 
 const state = {
   view: 'explore',
@@ -24,6 +24,8 @@ const state = {
   trendingWindow: 'week',
   trendingByWindow: { week: [], month: [], year: [] },
   trendingDrawerOpen: false,
+  activeSlots: [],
+  trackedSlotImpressions: new Set(),
   crawlerStatus: null,
   slots: [],
   taste: null,
@@ -155,6 +157,24 @@ async function init() {
   bindExploreControls();
   bindPublicSubmitAndAdmin();
 
+  // Lightweight first-party UTM & referrer tracking (zero cookies)
+  try {
+    const qs = new URLSearchParams(window.location.search);
+    const utmSource = qs.get('utm_source') || '';
+    let refHost = '';
+    if (document.referrer) {
+      try {
+        const ru = new URL(document.referrer);
+        if (ru.hostname !== window.location.hostname) refHost = ru.hostname.replace(/^www\./, '');
+      } catch {
+        // ignore
+      }
+    }
+    api.trackEvent({ event_type: 'pageview', path: window.location.pathname, utm_source: utmSource, referrer_host: refHost });
+  } catch {
+    // ignore tracking errors
+  }
+
   await hydrateFromServer();
 
   const initialHash = window.location.hash.replace('#', '');
@@ -173,7 +193,8 @@ async function init() {
     clearTimeout(resizeDebounce);
     resizeDebounce = setTimeout(() => {
       if (state.view === 'explore') {
-        renderMasonryBoard(state.exploreItems, getSharedCallbacks());
+        const feedSlot = state.activeSlots.find((x) => x.placement === 'explore_feed') || null;
+        renderMasonryBoard(state.exploreItems, getSharedCallbacks(), { activeFeedSlot: feedSlot });
       }
     }, 150);
   });
@@ -187,6 +208,7 @@ async function hydrateFromServer() {
   state.allSites = boot.sites || [];
   state.sitesById = new Map(state.allSites.map((s) => [s.id, s]));
   state.trendingByWindow = boot.trending || { week: [], month: [], year: [] };
+  state.activeSlots = boot.activeSlots || [];
   state.crawlerStatus = boot.crawlerStatus || null;
   state.slots = boot.slots || [];
   state.taste = boot.meta?.taste || null;
@@ -194,6 +216,32 @@ async function hydrateFromServer() {
   syncAdminVisibility();
   updateSavedCountBadge(state.meta?.savedIds?.length || 0);
   renderCurrentView();
+}
+
+function renderHeroSpotlightSlot() {
+  const mount = document.getElementById('sponsorSpotlightMount');
+  if (!mount) return;
+  const heroSlot = state.activeSlots.find((x) => x.placement === 'explore_hero');
+  if (!heroSlot) {
+    mount.hidden = true;
+    mount.innerHTML = '';
+    return;
+  }
+  mount.hidden = false;
+  const title = getLang() === 'zh' ? (heroSlot.site_title || heroSlot.site_title_en) : (heroSlot.site_title_en || heroSlot.site_title);
+  mount.innerHTML = `
+    <div class="sponsor-spotlight-bar" data-hero-slot-play="${heroSlot.site_id}" data-slot-id="${heroSlot.id}" role="button" tabindex="0">
+      <span class="sponsor-chip">${heroSlot.badge_text || 'Featured Partner'}</span>
+      <strong class="sponsor-title">${title}</strong>
+      <span class="sponsor-copy">${heroSlot.headline || ''}</span>
+      <span class="sponsor-go">${getLang() === 'zh' ? '立即体验 ↗' : 'Try now ↗'}</span>
+    </div>
+  `;
+  mount.onclick = () => handleLaunch(heroSlot.site_id, { preferSandbox: false, slotId: heroSlot.id });
+  if (!state.trackedSlotImpressions.has(heroSlot.id)) {
+    state.trackedSlotImpressions.add(heroSlot.id);
+    api.trackEvent({ event_type: 'slot_impression', slot_id: heroSlot.id, site_id: heroSlot.site_id });
+  }
 }
 
 function computeFilteredExploreItems() {
@@ -258,6 +306,7 @@ function computeFilteredExploreItems() {
 function renderExploreInstant() {
   const cb = getSharedCallbacks();
   deckCtrl?.setSites(state.allSites);
+  renderHeroSpotlightSlot();
   renderTrendingPanel(state.trendingByWindow[state.trendingWindow] || [], {
     onOpenDetail: (id) => {
       setTrendingDrawer(false);
@@ -269,7 +318,12 @@ function renderExploreInstant() {
   state.exploreItems = computeFilteredExploreItems();
   renderCustomFilterDrawer(state.meta, state.filters, state.exploreItems.length, filterCallbacks());
   renderTasteStrip(state.taste, state.filters.sort, state.meta?.categories || []);
-  renderMasonryBoard(state.exploreItems, cb);
+  const feedSlot = state.activeSlots.find((x) => x.placement === 'explore_feed') || null;
+  if (feedSlot && !state.trackedSlotImpressions.has(feedSlot.id)) {
+    state.trackedSlotImpressions.add(feedSlot.id);
+    api.trackEvent({ event_type: 'slot_impression', slot_id: feedSlot.id, site_id: feedSlot.site_id });
+  }
+  renderMasonryBoard(state.exploreItems, cb, { activeFeedSlot: feedSlot });
 }
 
 function renderCurrentView() {
@@ -397,10 +451,14 @@ function bindPublicSubmitAndAdmin() {
       title: document.getElementById('pubSubTitle').value.trim(),
       category: document.getElementById('pubSubCategory').value,
       subtitle: document.getElementById('pubSubSubtitle').value.trim(),
-      creator: document.getElementById('pubSubCreator').value.trim()
+      creator: document.getElementById('pubSubCreator').value.trim(),
+      website_confirm: document.getElementById('pubSubHoneypot')?.value || ''
     };
     btn.disabled = true;
-    if (statusEl) statusEl.textContent = '';
+    if (statusEl) {
+      statusEl.style.color = 'var(--ink-secondary)';
+      statusEl.textContent = getLang() === 'zh' ? '正在执行自动安全检测…' : 'Running safety check…';
+    }
     try {
       await api.submitCommunitySite(payload);
       e.target.reset();
@@ -410,6 +468,54 @@ function bindPublicSubmitAndAdmin() {
       if (statusEl) {
         statusEl.style.color = 'var(--coral)';
         statusEl.textContent = err.message;
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Self-serve Sponsor & Ad Slot Inquiry Modal
+  const sponsorModal = document.getElementById('sponsorModal');
+  const closeSponsor = () => {
+    sponsorModal?.classList.remove('is-open');
+    sponsorModal?.setAttribute('aria-hidden', 'true');
+  };
+  document.getElementById('openSponsorModalBtn')?.addEventListener('click', () => {
+    const spStatus = document.getElementById('spStatus');
+    if (spStatus) spStatus.textContent = '';
+    sponsorModal?.classList.add('is-open');
+    sponsorModal?.setAttribute('aria-hidden', 'false');
+  });
+  document.getElementById('closeSponsorModal')?.addEventListener('click', closeSponsor);
+  sponsorModal?.addEventListener('click', (e) => {
+    if (e.target === sponsorModal) closeSponsor();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeSponsor();
+  });
+
+  document.getElementById('sponsorInquiryForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('spSubmitBtn');
+    const st = document.getElementById('spStatus');
+    btn.disabled = true;
+    if (st) st.textContent = '';
+    try {
+      await api.submitSponsorInquiry({
+        company: document.getElementById('spCompany').value.trim(),
+        contact_email: document.getElementById('spEmail').value.trim(),
+        site_url: document.getElementById('spUrl').value.trim(),
+        package_id: document.getElementById('spPackage').value,
+        notes: document.getElementById('spNotes').value.trim(),
+        website_confirm: document.getElementById('spHoneypot')?.value || ''
+      });
+      e.target.reset();
+      closeSponsor();
+      showToast(getLang() === 'zh' ? '合作意向已收到，站长会尽快联系你 ✓' : 'Inquiry received! We will get back to you shortly ✓');
+    } catch (err) {
+      if (st) {
+        st.style.color = 'var(--coral)';
+        st.textContent = err.message;
       }
     } finally {
       btn.disabled = false;
@@ -593,6 +699,10 @@ async function handleLaunch(siteId, { preferSandbox = false, slotId = '' } = {})
   if (!site) return;
 
   site.plays_count = (site.plays_count || 0) + 1;
+  api.trackEvent({ event_type: 'outbound_play', site_id: site.id, slot_id: slotId || '' });
+  if (slotId) {
+    api.trackEvent({ event_type: 'slot_click', site_id: site.id, slot_id: slotId });
+  }
   api.interact(site.id, 'play_click', slotId)
     .then((res) => {
       if (res?.site) syncSiteEverywhere(res.site, res.taste, res.savedIds);

@@ -1,5 +1,5 @@
-import { esc, formatNum } from '../api.js?v=5';
-import { t, siteTitle, siteSubtitle, catLabel, tagLabel, getLang } from '../i18n.js?v=5';
+import { esc, formatNum } from '../api.js?v=6';
+import { t, siteTitle, siteSubtitle, catLabel, tagLabel, getLang } from '../i18n.js?v=6';
 
 const RATIO_HEIGHT_WEIGHT = {
   '3:4': 0.92,
@@ -211,7 +211,7 @@ export function renderTasteStrip(taste, activeSort, categories = []) {
   `;
 }
 
-export function renderMasonryBoard(items, callbacks) {
+export function renderMasonryBoard(items, callbacks, { activeFeedSlot = null } = {}) {
   const board = document.getElementById('masonryBoard');
   const emptyEl = document.getElementById('exploreEmpty');
   if (!board) return;
@@ -223,10 +223,21 @@ export function renderMasonryBoard(items, callbacks) {
   }
   if (emptyEl) emptyEl.hidden = true;
 
+  // Optionally inject an active native sponsor card cleanly at slot #3 when owner enables it
+  const feedItems = [...items];
+  if (activeFeedSlot) {
+    const existingIdx = feedItems.findIndex((x) => x.id === activeFeedSlot.site_id);
+    if (existingIdx >= 0) {
+      const [promoted] = feedItems.splice(existingIdx, 1);
+      const tagged = { ...promoted, _sponsorSlot: activeFeedSlot };
+      feedItems.splice(Math.min(2, feedItems.length), 0, tagged);
+    }
+  }
+
   const colCount = getColumnCount(board.clientWidth || window.innerWidth);
   const cols = Array.from({ length: colCount }, () => ({ height: 0, cards: [] }));
 
-  for (const item of items) {
+  for (const item of feedItems) {
     let best = cols[0];
     for (let i = 1; i < cols.length; i++) {
       if (cols[i].height < best.height) best = cols[i];
@@ -249,7 +260,10 @@ export function renderMasonryBoard(items, callbacks) {
     const playBtn = e.target.closest('[data-quick-play]');
     if (playBtn) {
       e.stopPropagation();
-      callbacks.onLaunch(playBtn.dataset.quickPlay, { preferSandbox: playBtn.dataset.mode === 'hybrid' });
+      callbacks.onLaunch(playBtn.dataset.quickPlay, {
+        preferSandbox: playBtn.dataset.mode === 'hybrid',
+        slotId: playBtn.dataset.slotId || ''
+      });
       return;
     }
     const saveBtn = e.target.closest('[data-quick-save]');
@@ -273,16 +287,18 @@ function renderCardHTML(site) {
   const isHybrid = site.open_mode === 'hybrid';
   const modeLabel = isHybrid ? t('cardHybrid') : t('cardDirect');
   const initial = (site.creator || 'P').slice(0, 1).toUpperCase();
+  const slot = site._sponsorSlot || null;
 
   return `
-    <article class="xhs-card" data-site-id="${esc(site.id)}" tabindex="0">
+    <article class="xhs-card ${slot ? 'is-sponsored' : ''}" data-site-id="${esc(site.id)}" tabindex="0">
       <div class="xhs-media" data-ratio="${esc(site.aspect_ratio || '3:4')}">
         <img src="${esc(site.cover_image)}" alt="${esc(siteTitle(site))}" loading="lazy" onerror="this.src='/images/real/lusion-lab.jpg'" />
         <div class="card-badges">
           <span class="mode-badge ${isHybrid ? 'is-hybrid' : 'is-direct'}">${esc(modeLabel)}</span>
+          ${slot ? `<span class="mode-badge is-sponsor">${esc(slot.badge_text || 'Sponsored')}</span>` : ''}
         </div>
         <div class="card-hover-launch">
-          <button class="quick-play-btn" data-quick-play="${esc(site.id)}" data-mode="${esc(site.open_mode)}">
+          <button class="quick-play-btn" data-quick-play="${esc(site.id)}" data-mode="${esc(site.open_mode)}" data-slot-id="${esc(slot?.id || '')}">
             ${esc(isHybrid ? t('previewOrPlay') : t('playNow'))}
           </button>
           <button
@@ -297,7 +313,7 @@ function renderCardHTML(site) {
 
       <div class="xhs-body">
         <h3 class="xhs-title">${esc(siteTitle(site))}</h3>
-        <p class="xhs-sub">${esc(siteSubtitle(site))}</p>
+        <p class="xhs-sub">${esc(slot?.headline || siteSubtitle(site))}</p>
         <div class="xhs-footer">
           <span class="creator-chip">
             <span class="creator-avatar">${esc(initial)}</span>

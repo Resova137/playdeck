@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=5" />
+  <link rel="stylesheet" href="/styles.css?v=6" />
 </head>
 <body data-view="explore">
   <div class="app-frame">
@@ -143,6 +143,9 @@
             <!-- Stage 1: Anti-Overload Tinder-Style Swipe Deck -->
             <section class="deck-hero" id="tinderDeckMount" aria-label="Instant discovery deck"></section>
 
+            <!-- Reserved Hero Partner Spotlight (100% hidden until enabled in Admin) -->
+            <div class="sponsor-spotlight-wrap" id="sponsorSpotlightMount" hidden></div>
+
             <!-- Quiet Divider into Full Catalog -->
             <div class="catalog-divider" id="catalogSectionStart">
               <div class="divider-line"></div>
@@ -231,9 +234,25 @@
               <p data-i18n="emptyDesc">Try loosening a tag filter, or run the free Auto-Radar to discover new worlds.</p>
               <div class="empty-actions">
                 <button class="btn-chrome" id="resetFiltersBtn" data-i18n="emptyReset">Reset filters</button>
-                <button class="btn-lime" id="emptySubmitBtn" data-i18n="emptySubmit">Open Auto-Radar</button>
+                <button class="btn-lime" id="emptySubmitBtn" data-i18n="emptySubmit">Submit a site</button>
               </div>
             </div>
+
+            <!-- Quiet SEO Category Hub & Self-Serve Sponsor Footer -->
+            <footer class="site-footer" aria-label="Site links">
+              <div class="footer-brand-note">
+                <strong>PlayDeck</strong> · Curated playable Three.js, WebGL &amp; AI browser worlds
+              </div>
+              <nav class="footer-links">
+                <a href="/category/racing">Driving</a>
+                <a href="/category/3d-worlds">3D Worlds</a>
+                <a href="/category/ai-native">AI Games</a>
+                <a href="/category/sandbox">Sandbox</a>
+                <a href="/category/physics-art">Physics</a>
+                <a href="/sitemap.xml">Sitemap</a>
+                <button type="button" class="footer-sponsor-btn" id="openSponsorModalBtn">Sponsor / 广告合作</button>
+              </nav>
+            </footer>
           </div>
         </section>
 
@@ -345,6 +364,7 @@
         <button class="icon-close" id="closeSubmitModal" aria-label="Close">✕</button>
       </div>
       <form id="publicSubmitForm" class="compact-form">
+        <input type="text" id="pubSubHoneypot" name="website_confirm" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;" aria-hidden="true" />
         <label class="field-group">
           <span>URL *</span>
           <input class="input-field" id="pubSubUrl" type="url" placeholder="https://your-3d-game.com" required />
@@ -367,9 +387,67 @@
           <span>Creator / Handle (optional)</span>
           <input class="input-field" id="pubSubCreator" type="text" maxlength="40" placeholder="@yourhandle" />
         </label>
+        <p class="muted-text" style="margin:0;font-size:0.76rem;">
+          🛡️ Every submission is automatically safety-screened (HTTPS, live check, anti-spam &amp; content policy) before owner review.
+        </p>
         <div class="compact-actions">
           <span class="muted-text" id="pubSubStatus"></span>
           <button type="submit" class="btn-lime" id="pubSubSubmitBtn" data-i18n="publicSubmitBtn">Send for review</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Self-Serve Sponsor & Featured Slot Inquiry Modal -->
+  <div class="modal-backdrop" id="sponsorModal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="compact-dialog" style="max-width:600px;">
+      <div class="detail-head">
+        <div>
+          <h3 class="compact-title">Sponsor &amp; Featured Slots / 商业推荐位合作</h3>
+          <p class="muted-text" style="margin:4px 0 0;">Reach Three.js builders, AI indie makers &amp; browser gamers with non-intrusive native placements.</p>
+        </div>
+        <button class="icon-close" id="closeSponsorModal" aria-label="Close">✕</button>
+      </div>
+      <div class="sponsor-tier-grid">
+        <div class="tier-pill"><strong>Hero Spotlight</strong><span>$29 / week</span></div>
+        <div class="tier-pill"><strong>Native Masonry Card</strong><span>$49 / month</span></div>
+        <div class="tier-pill"><strong>Indie Launch Boost</strong><span>$19 one-time</span></div>
+      </div>
+      <form id="sponsorInquiryForm" class="compact-form">
+        <input type="text" id="spHoneypot" name="website_confirm" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;" aria-hidden="true" />
+        <div class="form-grid">
+          <label class="field-group">
+            <span>Brand / Game Name *</span>
+            <input class="input-field" id="spCompany" type="text" maxlength="80" placeholder="Studio or game name" required />
+          </label>
+          <label class="field-group">
+            <span>Contact Email *</span>
+            <input class="input-field" id="spEmail" type="email" maxlength="120" placeholder="founder@studio.com" required />
+          </label>
+        </div>
+        <div class="form-grid">
+          <label class="field-group">
+            <span>Website URL</span>
+            <input class="input-field" id="spUrl" type="url" placeholder="https://..." />
+          </label>
+          <label class="field-group">
+            <span>Placement</span>
+            <select class="select-field" id="spPackage">
+              <option value="featured_week">Hero Spotlight ($29/wk)</option>
+              <option value="native_month">Native Masonry Card ($49/mo)</option>
+              <option value="reels_month">Reels Partner Pick ($79/mo)</option>
+              <option value="launch_review">Indie Launch Fast-Track ($19)</option>
+              <option value="custom">Custom Sponsorship</option>
+            </select>
+          </label>
+        </div>
+        <label class="field-group">
+          <span>Notes (optional)</span>
+          <input class="input-field" id="spNotes" type="text" maxlength="300" placeholder="Launch window or campaign goal..." />
+        </label>
+        <div class="compact-actions">
+          <span class="muted-text" id="spStatus"></span>
+          <button type="submit" class="btn-lime" id="spSubmitBtn">Request slot ↗</button>
         </div>
       </form>
     </div>
@@ -416,6 +494,6 @@
   <!-- Toast Stack -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
-  <script type="module" src="/js/app.js?v=5"></script>
+  <script type="module" src="/js/app.js?v=6"></script>
 </body>
 </html>

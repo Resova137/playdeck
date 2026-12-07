@@ -812,11 +812,11 @@ export const SEED_AD_SLOTS = [
     name: '首页焦点推荐位 / Hero Spotlight',
     site_id: 'fly-pieter',
     headline: 'AI 独立游戏周度焦点 · 零下载多人 3D 飞行空域',
-    badge_text: 'Spotlight',
-    pricing_hint: 'Weekly Featured Slot',
+    badge_text: 'Featured Partner',
+    pricing_hint: '$29 / week',
     impressions: 0,
     clicks: 0,
-    active: 1
+    active: 0
   },
   {
     id: 'slot-explore-native',
@@ -824,11 +824,11 @@ export const SEED_AD_SLOTS = [
     name: '瀑布流原生推荐位 / Masonry Native',
     site_id: 'spline-3d',
     headline: 'Browser 3D studio with AI textures & instant web publishing',
-    badge_text: 'Tool Pick',
-    pricing_hint: 'CPC Native Card',
+    badge_text: 'Sponsored',
+    pricing_hint: '$49 / month',
     impressions: 0,
     clicks: 0,
-    active: 1
+    active: 0
   },
   {
     id: 'slot-swipe-card',
@@ -836,10 +836,10 @@ export const SEED_AD_SLOTS = [
     name: '沉浸流原生体验位 / Reels Native',
     site_id: 'polytrack',
     headline: 'Custom 3D loop tracks & global ghost leaderboard challenge',
-    badge_text: 'Trending',
-    pricing_hint: 'Reels Conversion Slot',
+    badge_text: 'Partner Pick',
+    pricing_hint: '$79 / month',
     impressions: 0,
     clicks: 0,
-    active: 1
+    active: 0
   }
 ];

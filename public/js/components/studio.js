@@ -1,5 +1,5 @@
-import { api, esc, formatNum, showToast } from '../api.js?v=5';
-import { t, catLabel, getLang, siteTitle } from '../i18n.js?v=5';
+import { api, esc, formatNum, showToast } from '../api.js?v=6';
+import { t, catLabel, getLang, siteTitle } from '../i18n.js?v=6';
 
 const COVER_PRESETS = [
   { label: 'Slow Roads (Live)', url: '/images/real/slow-roads.jpg' },
@@ -481,8 +481,12 @@ export class StudioController {
                 (s) => `
                 <tr>
                   <td>
-                    <strong>${esc(siteTitle(s))}</strong><br/>
-                    <span class="muted-text" style="font-family:var(--font-mono);font-size:0.74rem;">${esc(s.domain)}</span>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <strong>${esc(siteTitle(s))}</strong>
+                      ${s.status === 'pending' ? `<span class="status-pill is-warn">${zh ? '待审核' : 'Pending'}</span>` : ''}
+                    </div>
+                    <a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="muted-text" style="font-family:var(--font-mono);font-size:0.74rem;text-decoration:underline;">${esc(s.domain)} ↗</a>
+                    ${s.safety_notes ? `<div class="muted-text" style="font-size:0.72rem;margin-top:2px;">🛡️ ${s.safety_score ?? 100}/100 · ${esc(s.safety_notes)}</div>` : ''}
                   </td>
                   <td><span class="mini-tag">${esc(s.source_name || 'Curated')}</span></td>
                   <td>
@@ -491,12 +495,14 @@ export class StudioController {
                     </button>
                   </td>
                   <td>
-                    <span class="status-pill ${s.health_status === 'healthy' ? 'is-ok' : 'is-warn'}">${esc(s.health_status || 'healthy')}</span>
+                    <span class="status-pill ${(s.safety_score ?? 100) >= 75 && s.health_status === 'healthy' ? 'is-ok' : 'is-warn'}">
+                      ${s.status === 'pending' ? `🛡️ ${s.safety_score ?? 100}` : esc(s.health_status || 'healthy')}
+                    </span>
                   </td>
                   <td>
                     <div style="display:flex;gap:6px;">
-                      <button class="f-chip" data-cms-status="${esc(s.id)}" data-cur="${esc(s.status)}">
-                        ${s.status === 'published' ? (zh ? '下架' : 'Hide') : (zh ? '上架' : 'Publish')}
+                      <button class="f-chip ${s.status === 'pending' ? 'is-active' : ''}" data-cms-status="${esc(s.id)}" data-cur="${esc(s.status)}">
+                        ${s.status === 'published' ? (zh ? '下架' : 'Hide') : (zh ? '通过上架' : 'Approve')}
                       </button>
                       <button class="f-chip" data-cms-del="${esc(s.id)}" style="color:var(--coral);">${zh ? '删除' : 'Delete'}</button>
                     </div>
@@ -561,14 +567,33 @@ export class StudioController {
     try {
       data = await api.getAdminOverview();
     } catch {
-      data = { slots: this.snapshot?.slots || [], sites: this.snapshot?.sites || [] };
+      data = { slots: this.snapshot?.slots || [], sites: this.snapshot?.sites || [], inquiries: [], analytics: null };
     }
-    const { slots, sites } = data;
+    const { slots = [], sites = [], inquiries = [], analytics = null } = data;
     const publishedSites = sites.filter((s) => s.status === 'published');
     const zh = getLang() === 'zh';
 
+    const topChannelsHtml =
+      analytics?.topSources?.length
+        ? analytics.topSources
+            .map((s) => `<span class="mini-tag is-tech">${esc(s.channel)}: ${s.visits}</span>`)
+            .join('')
+        : `<span class="muted-text">${zh ? '暂无渠道数据（推广链接加上 ?utm_source=xhs 或 ?utm_source=hn 即可自动归因）' : 'No traffic yet — append ?utm_source=hn or ?utm_source=xhs to promo links'}</span>`;
+
     this.bodyEl.innerHTML = `
-      <div class="slot-cards">
+      <div class="kpi-strip" style="margin-bottom:20px;">
+        <div class="kpi-card"><div class="kpi-num">${formatNum(analytics?.pageviews || 0)}</div><div class="kpi-name">${zh ? '近 7 天访问' : '7d Visits'}</div></div>
+        <div class="kpi-card"><div class="kpi-num">${formatNum(analytics?.swipes || 0)}</div><div class="kpi-name">${zh ? '近 7 天卡片滑动' : '7d Swipes'}</div></div>
+        <div class="kpi-card"><div class="kpi-num">${formatNum(analytics?.outboundPlays || 0)}</div><div class="kpi-name">${zh ? '近 7 天真实导流开玩' : '7d Outbound Plays'}</div></div>
+        <div class="kpi-card"><div class="kpi-num">${inquiries.filter((x) => x.status === 'new').length}</div><div class="kpi-name">${zh ? '新商业合作咨询' : 'New Sponsor Leads'}</div></div>
+      </div>
+
+      <div class="studio-panel" style="margin-bottom:20px;">
+        <h3 style="margin:0 0 10px;">${zh ? '近 7 天推广来源归因 (UTM / Referrer)' : '7-Day Traffic Sources (UTM & Referrer)'}</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">${topChannelsHtml}</div>
+      </div>
+
+      <div class="slot-cards" style="margin-bottom:24px;">
         ${slots
           .map(
             (slot) => `
@@ -578,7 +603,7 @@ export class StudioController {
                   <strong>${esc(slot.name)}</strong>
                   <div class="muted-text">${esc(slot.pricing_hint)}</div>
                 </div>
-                <span class="status-pill ${slot.active ? 'is-ok' : 'is-warn'}">${slot.active ? (zh ? '投放中' : 'Active') : (zh ? '暂停' : 'Paused')}</span>
+                <span class="status-pill ${slot.active ? 'is-ok' : 'is-warn'}">${slot.active ? (zh ? '投放中' : 'Active') : (zh ? '已预留/暂停' : 'Reserved (Off)')}</span>
               </div>
               <div class="detail-stats-row" style="grid-template-columns:repeat(3,1fr);">
                 <div><div class="detail-stat-val">${formatNum(slot.impressions)}</div><div class="detail-stat-lbl">Impr.</div></div>
@@ -586,7 +611,7 @@ export class StudioController {
                 <div><div class="detail-stat-val">${slot.ctr}%</div><div class="detail-stat-lbl">CTR</div></div>
               </div>
               <div class="form-group">
-                <label>${zh ? '目标站点' : 'Target site'}</label>
+                <label>${zh ? '绑定推广站点' : 'Target site'}</label>
                 <select class="select-field" data-slot-site="${esc(slot.id)}">
                   ${publishedSites
                     .map((s) => `<option value="${esc(s.id)}" ${s.id === slot.site_id ? 'selected' : ''}>${esc(siteTitle(s))}</option>`)
@@ -595,12 +620,49 @@ export class StudioController {
               </div>
               <div style="display:flex;gap:8px;">
                 <button class="btn-lime btn-sm" style="flex:1;" data-slot-save="${esc(slot.id)}">${zh ? '保存' : 'Save'}</button>
-                <button class="btn-chrome btn-sm" data-slot-toggle="${esc(slot.id)}" data-cur="${slot.active ? '1' : '0'}">${slot.active ? (zh ? '暂停' : 'Pause') : (zh ? '启用' : 'Enable')}</button>
+                <button class="btn-chrome btn-sm" data-slot-toggle="${esc(slot.id)}" data-cur="${slot.active ? '1' : '0'}">${slot.active ? (zh ? '暂停广告位' : 'Pause') : (zh ? '开启投放' : 'Enable')}</button>
               </div>
             </div>
           `
           )
           .join('')}
+      </div>
+
+      <div class="studio-panel" style="overflow-x:auto;">
+        <h3 style="margin:0 0 12px;">${zh ? '商业赞助意向收件箱 (Sponsor CRM)' : 'Sponsor Inquiry Inbox'}</h3>
+        ${
+          inquiries.length
+            ? `<table class="cms-table">
+                <thead>
+                  <tr>
+                    <th>${zh ? '品牌/游戏' : 'Brand'}</th>
+                    <th>${zh ? '联系邮箱' : 'Email'}</th>
+                    <th>${zh ? '意向套餐' : 'Package'}</th>
+                    <th>${zh ? '状态' : 'Status'}</th>
+                    <th>${zh ? '操作' : 'Action'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${inquiries
+                    .map(
+                      (q) => `
+                    <tr>
+                      <td><strong>${esc(q.company)}</strong>${q.site_url ? `<br/><a href="${esc(q.site_url)}" target="_blank" rel="noopener noreferrer" class="muted-text" style="font-size:0.74rem;">${esc(q.site_url)} ↗</a>` : ''}${q.notes ? `<div class="muted-text" style="font-size:0.75rem;">${esc(q.notes)}</div>` : ''}</td>
+                      <td style="font-family:var(--font-mono);font-size:0.78rem;">${esc(q.contact_email)}</td>
+                      <td><span class="mini-tag">${esc(q.package_id)}</span></td>
+                      <td><span class="status-pill ${q.status === 'new' ? 'is-warn' : 'is-ok'}">${esc(q.status)}</span></td>
+                      <td>
+                        <button class="f-chip" data-inq-status="${q.id}" data-next="${q.status === 'new' ? 'contacted' : 'closed'}">
+                          ${q.status === 'new' ? (zh ? '标记已联系' : 'Mark contacted') : (zh ? '标记完结' : 'Close')}
+                        </button>
+                      </td>
+                    </tr>`
+                    )
+                    .join('')}
+                </tbody>
+              </table>`
+            : `<p class="muted-text" style="margin:0;">${zh ? '暂无赞助咨询。访客点击首页底部「Sponsor / 广告合作」提交的需求会自动出现在这里。' : 'No inquiries yet. Requests submitted via the footer Sponsor modal appear here.'}</p>`
+        }
       </div>
     `;
 
@@ -610,6 +672,7 @@ export class StudioController {
         const id = saveBtn.dataset.slotSave;
         const site_id = this.bodyEl.querySelector(`[data-slot-site="${CSS.escape(id)}"]`).value;
         await api.updateSlot(id, { site_id });
+        await this.callbacks.onCatalogChanged();
         showToast('Saved ✓');
         await this.renderMonetizationTab();
         return;
@@ -618,6 +681,14 @@ export class StudioController {
       if (toggleBtn) {
         const id = toggleBtn.dataset.slotToggle;
         await api.updateSlot(id, { active: toggleBtn.dataset.cur !== '1' });
+        await this.callbacks.onCatalogChanged();
+        await this.renderMonetizationTab();
+        return;
+      }
+      const inqBtn = e.target.closest('[data-inq-status]');
+      if (inqBtn) {
+        await api.updateInquiryStatus(inqBtn.dataset.inqStatus, inqBtn.dataset.next);
+        showToast('Updated ✓');
         await this.renderMonetizationTab();
       }
     };

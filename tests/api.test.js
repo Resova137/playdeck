@@ -17,9 +17,9 @@ async function apiJson(path, options = {}) {
   return { status: res.status, body, headers: res.headers };
 }
 
-describe('PlayDeck Full-Stack API (Security Auth + Community Queue + SEO)', () => {
+describe('PlayDeck Full-Stack API (Security Auth + Safety Screening + Monetization + SEO)', () => {
   before(async () => {
-    app = createApp({ dbPath: ':memory:', adminPassword: TEST_ADMIN_PWD });
+    app = createApp({ dbPath: ':memory:', adminPassword: TEST_ADMIN_PWD, skipNetworkScreening: true });
     server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const addr = server.address();
@@ -186,5 +186,79 @@ describe('PlayDeck Full-Stack API (Security Auth + Community Queue + SEO)', () =
     const catPage = await fetch(`${baseUrl}/category/racing`);
     assert.equal(catPage.status, 200);
     assert.ok((await catPage.text()).includes('"@type":"ItemList"'));
+  });
+
+  it('enforces HTTP security headers, blocks unsafe submissions & spam reviews, and records sponsor inquiries + UTM analytics', async () => {
+    const home = await fetch(`${baseUrl}/`);
+    assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(home.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.ok(home.headers.get('content-security-policy')?.includes("object-src 'none'"));
+
+    // Reject URL shortener
+    const shortener = await apiJson('/api/submissions', {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://bit.ly/3xFake', title: 'Short Link Game' })
+    });
+    assert.equal(shortener.status, 400);
+    assert.equal(shortener.body.code, 'url_shortener');
+
+    // Reject executable download
+    const exe = await apiJson('/api/submissions', {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://example.com/game-installer.exe', title: 'Exe Game' })
+    });
+    assert.equal(exe.status, 400);
+    assert.equal(exe.body.code, 'download_file');
+
+    // Reject prohibited gambling/scam policy terms
+    const badPolicy = await apiJson('/api/submissions', {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://example.com/play', title: 'Online Casino Real Money Bet' })
+    });
+    assert.equal(badPolicy.status, 400);
+
+    // Reject review link spam
+    const spamRev = await apiJson('/api/sites/slow-roads/reviews', {
+      method: 'POST',
+      body: JSON.stringify({ author: 'Bot', rating: 5, content: 'Visit https://spam.example.com now!' })
+    });
+    assert.equal(spamRev.status, 400);
+
+    // Record UTM visit + sponsor inquiry -> verify both appear in authenticated admin overview
+    await apiJson('/api/track', {
+      method: 'POST',
+      body: JSON.stringify({ event_type: 'pageview', path: '/', utm_source: 'xhs' })
+    });
+
+    const inq = await apiJson('/api/sponsor-inquiries', {
+      method: 'POST',
+      body: JSON.stringify({
+        company: 'ThreeJS Indie Studio',
+        contact_email: 'founder@indie3d.dev',
+        site_url: 'https://indie3d.dev/',
+        package_id: 'featured_week',
+        notes: 'Launching next week!'
+      })
+    });
+    assert.equal(inq.status, 201);
+
+    const login = await apiJson('/api/admin/login', {
+      method: 'POST',
+      body: JSON.stringify({ password: TEST_ADMIN_PWD })
+    });
+    const cookie = login.headers.get('set-cookie')?.split(';')[0];
+
+    const overview = await apiJson('/api/admin/overview', { headers: { Cookie: cookie } });
+    assert.equal(overview.status, 200);
+    assert.ok(overview.body.inquiries.some((x) => x.company === 'ThreeJS Indie Studio'));
+    assert.ok(overview.body.analytics.pageviews >= 1);
+    assert.ok(overview.body.analytics.topSources.some((x) => x.channel === 'xhs'));
+
+    const mark = await apiJson(`/api/admin/inquiries/${inq.body.id}`, {
+      method: 'PATCH',
+      headers: { Cookie: cookie },
+      body: JSON.stringify({ status: 'contacted' })
+    });
+    assert.equal(mark.status, 200);
   });
 });

@@ -1,5 +1,5 @@
-import { esc, formatNum } from '../api.js?v=5';
-import { t, siteTitle, siteSubtitle, getLang } from '../i18n.js?v=5';
+import { esc, formatNum } from '../api.js?v=6';
+import { t, siteTitle, siteSubtitle, getLang } from '../i18n.js?v=6';
 
 /**
  * Tinder-style anti-overload instant discovery deck:

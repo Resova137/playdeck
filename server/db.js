@@ -17,7 +17,9 @@ const EXTRA_SITE_COLUMNS = [
   ['last_checked_at', "TEXT DEFAULT ''"],
   ['score_week', 'INTEGER NOT NULL DEFAULT 1000'],
   ['score_month', 'INTEGER NOT NULL DEFAULT 3000'],
-  ['score_year', 'INTEGER NOT NULL DEFAULT 8000']
+  ['score_year', 'INTEGER NOT NULL DEFAULT 8000'],
+  ['safety_score', 'INTEGER NOT NULL DEFAULT 100'],
+  ['safety_notes', "TEXT DEFAULT ''"]
 ];
 
 export function initDatabase(dbPath) {
@@ -129,12 +131,34 @@ export function initDatabase(dbPath) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS sponsor_inquiries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      company TEXT NOT NULL,
+      contact_email TEXT NOT NULL,
+      site_url TEXT DEFAULT '',
+      package_id TEXT NOT NULL DEFAULT 'featured_week',
+      notes TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'new',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS page_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event_type TEXT NOT NULL,
+      path TEXT DEFAULT '/',
+      utm_source TEXT DEFAULT '',
+      referrer_host TEXT DEFAULT '',
+      site_id TEXT DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_sites_category ON sites(category);
     CREATE INDEX IF NOT EXISTS idx_sites_status ON sites(status);
     CREATE INDEX IF NOT EXISTS idx_sites_domain ON sites(domain);
     CREATE INDEX IF NOT EXISTS idx_interactions_session ON interactions(session_id);
     CREATE INDEX IF NOT EXISTS idx_interactions_site ON interactions(site_id);
     CREATE INDEX IF NOT EXISTS idx_reviews_site ON reviews(site_id);
+    CREATE INDEX IF NOT EXISTS idx_page_events_created ON page_events(created_at);
   `);
 
   migrateExistingColumns(db);

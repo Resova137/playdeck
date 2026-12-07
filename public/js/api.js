@@ -78,6 +78,24 @@ export const api = {
       body: JSON.stringify(payload)
     });
   },
+  submitSponsorInquiry(payload) {
+    return req('/api/sponsor-inquiries', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+  trackEvent(payload) {
+    return req('/api/track', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }).catch(() => {});
+  },
+  updateInquiryStatus(id, status) {
+    return req(`/api/admin/inquiries/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status })
+    });
+  },
   getMeta() {
     return req(`/api/meta?sessionId=${encodeURIComponent(getSessionId())}`);
   },
