@@ -25,7 +25,7 @@ FPS = 60
 SUB = int(os.environ.get('SUB', '2'))  # temporal sub-frames per output frame (motion blur)
 DUR = 30.8
 W, H = 1920, 1080
-COMPOSE = 'file://' + os.path.join(ROOT, 'scripts', 'reel', 'compose_16x9.html')
+COMPOSE = 'file://' + os.path.join(ROOT, 'scripts', 'reel', os.environ.get('COMPOSE_FILE', 'compose_16x9.html'))
 
 
 def clips_meta():
@@ -154,7 +154,7 @@ def encode():
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS * SUB), '-i', f'{FRAMES_DIR}/f_%05d.jpg',
                     '-i', wav, '-map', '0:v', '-map', '1:a', '-vf', vf,
                     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'slow', '-profile:v', 'high',
-                    '-r', str(FPS), '-af', 'highpass=f=30,loudnorm=I=-14:TP=-2:LRA=7,alimiter=limit=0.8:level=false,volume=-0.5dB',
+                    '-r', str(FPS), '-af', 'highpass=f=30,loudnorm=I=-14:TP=-2:LRA=7,alimiter=limit=0.8:level=false,volume=-1.3dB',
                     '-ar', '48000', '-ac', '2', '-c:a', 'aac', '-b:a', '192k',
                     '-shortest', '-movflags', '+faststart', out], check=True)
     print(out)
