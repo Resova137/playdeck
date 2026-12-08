@@ -25,6 +25,9 @@ SITES = {
     'messenger-abeto':   ('https://messenger.abeto.co/', 12000, [], 'https://messenger.abeto.co/assets/images/social.jpg'),
     'slither-io':        ('https://slither.io/', 6000, [], None),
     'quick-draw':        ('https://quickdraw.withgoogle.com/', 4000, [], None),
+    # Dec 2026 additions (covers are in-game screens: a WenWare 360° round, the 大厂模拟器 dashboard after onboarding)
+    'wenware':           ('https://wen-ware.com/play/', 9000, [('text', 'Start game'), ('wait', 8000)], None),
+    'bigtech-simulator': ('https://www.bigtech-simulator.com/', 5000, [('text', '我已阅读'), ('text', '随机重置'), ('text', '研发 (Dev)'), ('text', '提交申请'), ('wait', 3000)], None),
 }
 MARKERS = ['just a moment', 'verify you are human', 'checking your browser', 'cf-turnstile', 'recaptcha', 'hcaptcha', 'access denied']
 
