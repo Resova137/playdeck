@@ -185,6 +185,7 @@ function migrateExistingColumns(db) {
 }
 
 function syncSeedBilingualFields(db) {
+  insertMissingSeedSites(db);
   const update = db.prepare(`
     UPDATE sites
     SET title_en = ?, subtitle_en = ?, description_en = ?, controls_en = ?,
@@ -214,9 +215,7 @@ function syncSeedBilingualFields(db) {
   }
 }
 
-function seedInitialData(db) {
-  const insertSite = db.prepare(`
-    INSERT INTO sites (
+const SITE_INSERT_COLUMNS = `
       id, slug, title, title_en, subtitle, subtitle_en, url, domain, creator, creator_handle,
       category, tags, tech_stack, cover_image, preview_video_url, aspect_ratio,
       description, description_en, highlights, highlights_en, controls_hint, controls_en,
@@ -224,18 +223,40 @@ function seedInitialData(db) {
       is_featured, is_sponsored, sponsor_label, status, source_name, source_url,
       health_status, fail_count, last_checked_at, views_count, plays_count,
       likes_count, saves_count, rating_avg, rating_count, trend_24h,
-      score_week, score_month, score_year, ambient_theme, created_at, updated_at
-    ) VALUES (
-      @id, @slug, @title, @title_en, @subtitle, @subtitle_en, @url, @domain, @creator, @creator_handle,
-      @category, @tags, @tech_stack, @cover_image, @preview_video_url, @aspect_ratio,
-      @description, @description_en, @highlights, @highlights_en, @controls_hint, @controls_en,
-      @open_mode, @embed_allowed, @frame_policy_note, @device_support, @avg_session_min,
-      @is_featured, @is_sponsored, @sponsor_label, @status, @source_name, @source_url,
-      @health_status, @fail_count, @last_checked_at, @views_count, @plays_count,
-      @likes_count, @saves_count, @rating_avg, @rating_count, @trend_24h,
-      @score_week, @score_month, @score_year, @ambient_theme, @created_at, @updated_at
-    )
-  `);
+      score_week, score_month, score_year, ambient_theme, created_at, updated_at`;
+
+function prepareSiteInsert(db, verb = 'INSERT') {
+  const cols = SITE_INSERT_COLUMNS.split(',').map((c) => c.trim());
+  return db.prepare(`${verb} INTO sites (${cols.join(', ')}) VALUES (${cols.map((c) => '@' + c).join(', ')})`);
+}
+
+function seedSiteParams(s, now) {
+  return {
+    ...s,
+    tags: JSON.stringify(s.tags || []),
+    tech_stack: JSON.stringify(s.tech_stack || []),
+    highlights: JSON.stringify(s.highlights || []),
+    highlights_en: JSON.stringify(s.highlights_en || []),
+    fail_count: 0,
+    last_checked_at: now,
+    updated_at: s.created_at
+  };
+}
+
+// Adds curated seed sites that were introduced after the database was created.
+// Only rows whose id, slug and url are all absent are inserted; existing rows
+// (including ones a moderator unpublished) are never touched here.
+function insertMissingSeedSites(db) {
+  const exists = db.prepare('SELECT 1 FROM sites WHERE id = ? OR slug = ? OR url = ?');
+  const insert = prepareSiteInsert(db, 'INSERT OR IGNORE');
+  const now = new Date().toISOString();
+  for (const s of SEED_SITES) {
+    if (!exists.get(s.id, s.slug, s.url)) insert.run(seedSiteParams(s, now));
+  }
+}
+
+function seedInitialData(db) {
+  const insertSite = prepareSiteInsert(db);
 
   const insertReview = db.prepare(`
     INSERT INTO reviews (site_id, author, rating, content, created_at)
@@ -251,16 +272,7 @@ function seedInitialData(db) {
   db.exec('BEGIN');
   try {
     for (const s of SEED_SITES) {
-      insertSite.run({
-        ...s,
-        tags: JSON.stringify(s.tags || []),
-        tech_stack: JSON.stringify(s.tech_stack || []),
-        highlights: JSON.stringify(s.highlights || []),
-        highlights_en: JSON.stringify(s.highlights_en || []),
-        fail_count: 0,
-        last_checked_at: now,
-        updated_at: s.created_at
-      });
+      insertSite.run(seedSiteParams(s, now));
     }
     for (const r of SEED_REVIEWS) {
       insertReview.run(r);

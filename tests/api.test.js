@@ -2,6 +2,7 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createApp } from '../server/app.js';
+import { SEED_SITES } from '../server/seedData.js';
 
 let server;
 let baseUrl;
@@ -35,7 +36,7 @@ describe('PlayDeck Full-Stack API (Security Auth + Safety Screening + Monetizati
     const { status, body } = await apiJson('/api/health');
     assert.equal(status, 200);
     assert.equal(body.ok, true);
-    assert.equal(body.stats.published, 16);
+    assert.equal(body.stats.published, SEED_SITES.length);
 
     const boot = await apiJson('/api/bootstrap');
     assert.equal(boot.status, 200);
@@ -89,7 +90,7 @@ describe('PlayDeck Full-Stack API (Security Auth + Safety Screening + Monetizati
 
     const swipe = await apiJson(`/api/feed/swipe?sessionId=${sid}`);
     assert.equal(swipe.status, 200);
-    assert.equal(swipe.body.items.length, 16);
+    assert.equal(swipe.body.items.length, SEED_SITES.length);
     assert.equal(swipe.body.tasteSummary.topCategories[0].id, 'racing');
   });
 
