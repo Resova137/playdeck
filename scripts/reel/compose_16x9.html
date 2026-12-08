@@ -2,7 +2,10 @@
 <html>
 <head>
 <meta charset="utf-8">
-<!-- PlayDeck 16:9 promo (v7). Canvas 1920x1080. Desktop browser (16:9) <-> phone (9:16) morphs. Real gameplay frames only. -->
+<!-- PlayDeck 16:9 promo (v8). Canvas 1920x1080.
+     Unbroken 32KB Fighter opening -> clean Browser-to-Phone morph (zero stacking overlap)
+     -> Card 0 Plane -> Card 1 1-in-8-Billion (Be born roulette) -> Card 2 WenWare (expand to full 16:9
+        browser for real interactive year + location guess + score reveal) -> collapse -> swipe -> Helix -> Trending -> Outro. -->
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { width: 1920px; height: 1080px; overflow: hidden; background: #060709; }
@@ -61,8 +64,8 @@ body { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; color: #fff; -webki
 /* ---------- DEVICE: desktop browser window <-> phone ---------- */
 #devWrap { position: absolute; inset: 0; perspective: 2400px; perspective-origin: 960px 540px; }
 #dev { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; background: #0b0c0f; overflow: hidden; }
-#dev .rim { position: absolute; inset: 0; border-radius: inherit; border: 2px solid rgba(255,255,255,0.16); pointer-events: none; z-index: 30; }
-#chrome { position: absolute; left: 0; top: 0; right: 0; height: 112px; background: #1b1e23; overflow: hidden; }
+#dev .rim { position: absolute; inset: 0; border-radius: inherit; border: 2px solid rgba(255,255,255,0.16); pointer-events: none; z-index: 90; }
+#chrome { position: absolute; left: 0; top: 0; right: 0; height: 112px; background: #1b1e23; overflow: hidden; z-index: 70; }
 #chrome .tabs { position: absolute; left: 0; right: 0; top: 0; height: 54px; background: #121418; }
 #chrome .tl { position: absolute; top: 20px; width: 15px; height: 15px; border-radius: 50%; }
 .tab { position: absolute; top: 9px; height: 45px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 12px; padding: 0 20px;
@@ -76,18 +79,16 @@ body { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; color: #fff; -webki
 #urlBox .lk { width: 15px; height: 12px; border-radius: 3px; background: #9aa1ab; position: relative; margin-top: 6px; flex: none; }
 #urlBox .lk:before { content: ''; position: absolute; left: 3px; top: -8px; width: 6px; height: 8px; border: 2px solid #9aa1ab; border-bottom: none; border-radius: 4px 4px 0 0; }
 #urlTxt { position: relative; }
-#urlTxt.sel { background: rgba(80,140,255,0.45); }
-#urlCaret { width: 3px; height: 28px; background: #e9ecf0; flex: none; margin-left: -8px; opacity: 0; }
 #chrome .acts { position: absolute; right: 26px; top: 69px; display: flex; gap: 24px; }
 #chrome .acts i { width: 28px; height: 28px; border-radius: 50%; background: #2a2e35; display: block; }
 #loadBar { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: linear-gradient(90deg, #C8FF00, #eaff8a); transform-origin: 0 50%; transform: scaleX(0); box-shadow: 0 0 10px #C8FF00; }
-#scr { position: absolute; overflow: hidden; background: #0b0d10; }
-#gl { position: absolute; overflow: hidden; background: #000; z-index: 5; }
+#scr { position: absolute; overflow: hidden; background: #0b0d10; isolation: isolate; }
+/* Strict isolated stacking contexts: #app ALWAYS stays at z-index 1, #gl ALWAYS on top at z-index 50 */
+#app { position: absolute; left: 0; top: 0; width: 420px; height: 936px; background: #0b0d10; overflow: hidden; z-index: 1; isolation: isolate; }
+#gl { position: absolute; overflow: hidden; background: #000; z-index: 50; }
 #gl img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-#gl2 { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; }
 
 /* ---------- PlayDeck mobile app (420 x 936, lives inside #scr) ---------- */
-#app { position: absolute; left: 0; top: 0; width: 420px; height: 936px; background: #0b0d10; overflow: hidden; }
 #app .st { position: absolute; left: 0; right: 0; top: 0; height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; font: 700 16px 'Inter', sans-serif; color: #e9ecf0; }
 #app .st .ic { display: flex; gap: 6px; align-items: center; }
 #app .st .ic i { display: block; background: #e9ecf0; border-radius: 2px; }
@@ -121,27 +122,32 @@ body { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; color: #fff; -webki
 #aPlay { position: absolute; left: 116px; top: 0; width: 188px; height: 72px; border-radius: 999px; background: #C8FF00; color: #0a0c0e; display: flex; align-items: center; justify-content: center; gap: 10px;
   font-size: 24px; font-weight: 900; box-shadow: 0 12px 34px rgba(200,255,0,0.4); }
 #aPlay i { width: 0; height: 0; border-top: 10px solid transparent; border-bottom: 10px solid transparent; border-left: 15px solid #0a0c0e; }
-#acur { position: absolute; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: 4px solid #C8FF00; z-index: 50;
+#acur { position: absolute; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: 4px solid #C8FF00; z-index: 40;
   box-shadow: 0 0 22px rgba(200,255,0,0.75), inset 0 0 10px rgba(200,255,0,0.35); opacity: 0; }
-#arip { position: absolute; left: 0; top: 0; border-radius: 50%; border: 3px solid #C8FF00; opacity: 0; z-index: 49; }
+#arip { position: absolute; left: 0; top: 0; border-radius: 50%; border: 3px solid #C8FF00; opacity: 0; z-index: 39; }
 
 /* ---------- HUD ---------- */
-#hud { position: absolute; inset: 0; perspective: 1100px; perspective-origin: 960px 520px; }
+#hud { position: absolute; inset: 0; perspective: 1100px; perspective-origin: 960px 520px; pointer-events: none; }
 .k { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; transform-style: preserve-3d; }
 .k span { display: inline-block; will-change: transform; }
-.hl { font-weight: 900; letter-spacing: -0.02em; text-shadow: 0 6px 22px rgba(0,0,0,0.55), 0 12px 60px rgba(0,0,0,0.6); }
+.hl { font-weight: 900; letter-spacing: -0.02em; text-shadow: 0 6px 22px rgba(0,0,0,0.58), 0 12px 60px rgba(0,0,0,0.65); }
 .lime { color: #C8FF00; }
-#capShade { position: absolute; inset: 0; background: radial-gradient(ellipse 1000px 440px at 50% 40%, rgba(0,0,0,0.62), rgba(0,0,0,0) 100%); opacity: 0; }
-#lowShade { position: absolute; left: 0; right: 0; bottom: 0; height: 420px; background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,0.72)); opacity: 0; }
+#capShade { position: absolute; inset: 0; background: radial-gradient(ellipse 1060px 440px at 50% 37%, rgba(0,0,0,0.62), rgba(0,0,0,0) 100%); opacity: 0; }
+#topShade { position: absolute; left: 0; right: 0; top: 112px; height: 270px; background: linear-gradient(180deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0) 100%); opacity: 0; }
 #outroShade { position: absolute; inset: 0; background: radial-gradient(ellipse 900px 520px at 50% 52%, rgba(4,5,7,0.78), rgba(4,5,7,0) 100%); opacity: 0; }
 .chip { position: absolute; white-space: nowrap; display: flex; align-items: center; gap: 14px;
   padding: 16px 30px; border-radius: 999px; font-size: 30px; font-weight: 800; background: rgba(13,15,19,0.82); border: 2px solid rgba(200,255,0,0.4); color: #e8ebef; opacity: 0; }
 .dot { width: 16px; height: 16px; border-radius: 50%; background: #C8FF00; box-shadow: 0 0 18px #C8FF00; }
-.credit { position: absolute; left: 86px; bottom: 62px; display: flex; align-items: center; gap: 12px; padding: 12px 22px; border-radius: 999px; background: rgba(8,10,12,0.66);
-  border: 1.5px solid rgba(255,255,255,0.18); font-size: 22px; font-weight: 700; color: #e6e9ee; opacity: 0; white-space: nowrap; }
+.credit { position: absolute; left: 86px; bottom: 62px; display: flex; align-items: center; gap: 12px; padding: 12px 22px; border-radius: 999px; background: rgba(8,10,12,0.72);
+  border: 1.5px solid rgba(255,255,255,0.2); font-size: 22px; font-weight: 700; color: #e6e9ee; opacity: 0; white-space: nowrap; }
+.credit.topL { left: 32px; bottom: auto; top: 186px; }
 .credit .dot { background: #ff3b30; box-shadow: 0 0 14px #ff3b30; width: 12px; height: 12px; }
 .feat { position: absolute; left: 1290px; display: flex; align-items: center; gap: 18px; font-size: 46px; font-weight: 900; opacity: 0; white-space: nowrap; }
 .feat b { width: 58px; height: 58px; border-radius: 18px; background: rgba(200,255,0,0.14); border: 2px solid rgba(200,255,0,0.5); color: #C8FF00; display: flex; align-items: center; justify-content: center; font-size: 34px; }
+#stepPill { position: absolute; left: 50%; top: 138px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-radius: 999px;
+  background: rgba(11,13,17,0.82); border: 2px solid rgba(200,255,0,0.55); font-size: 28px; font-weight: 800; color: #f3f6fa; white-space: nowrap; opacity: 0;
+  box-shadow: 0 12px 36px rgba(0,0,0,0.45); }
+#stepPill b { color: #C8FF00; }
 #logo { position: absolute; left: 875px; top: 150px; width: 170px; height: 170px; border-radius: 48px; background: #C8FF00;
   display: flex; align-items: center; justify-content: center; box-shadow: 0 26px 90px rgba(200,255,0,0.5); opacity: 0; }
 #logo i { width: 0; height: 0; border-top: 40px solid transparent; border-bottom: 40px solid transparent; border-left: 62px solid #0a0c0e; margin-left: 12px; }
@@ -149,7 +155,7 @@ body { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; color: #fff; -webki
   background: #C8FF00; color: #0a0c0e; font-size: 44px; font-weight: 900; box-shadow: 0 22px 70px rgba(200,255,0,0.42); opacity: 0; }
 #cta .sh { position: absolute; top: -20px; bottom: -20px; width: 160px; left: -200px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.75), rgba(255,255,255,0)); transform: skewX(-20deg); }
 #flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, #f4ffd0 0%, #C8FF00 60%, #a6d600 100%); mix-blend-mode: screen; opacity: 0; }
-#vig { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 48%, rgba(0,0,0,0) 60%, rgba(0,0,0,0.5) 100%); pointer-events: none; }
+#vig { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 48%, rgba(0,0,0,0) 62%, rgba(0,0,0,0.48) 100%); pointer-events: none; }
 #fade { position: absolute; inset: 0; background: #000; opacity: 0; }
 </style>
 </head>
@@ -171,10 +177,10 @@ body { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; color: #fff; -webki
       <div class="tabs">
         <i class="tl" style="left:22px;background:#ff5f57"></i><i class="tl" style="left:48px;background:#febc2e"></i><i class="tl" style="left:74px;background:#28c840"></i>
         <div class="tab" id="tabA" style="left:108px;width:340px;"></div>
-        <div class="tab" id="tabB" style="left:452px;width:0px;"></div>
+        <div class="tab" id="tabB" style="left:452px;width:360px;"></div>
       </div>
       <div class="bar"><span>‹</span><span>›</span><span style="font-size:18px">↻</span></div>
-      <div id="urlBox"><i class="lk"></i><span id="urlTxt"></span><i id="urlCaret"></i></div>
+      <div id="urlBox"><i class="lk"></i><span id="urlTxt"></span></div>
       <div class="acts"><i></i><i></i><i></i></div>
       <div id="loadBar"></div>
     </div>
@@ -188,7 +194,7 @@ body { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; color: #fff; -webki
         <div id="arip"></div>
         <div id="acur"></div>
       </div>
-      <div id="gl"><img id="glImg"><img id="gl2"></div>
+      <div id="gl"><img id="glImg"></div>
     </div>
     <div class="rim"></div>
   </div>
@@ -196,15 +202,14 @@ body { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; color: #fff; -webki
 
 <div id="hud">
   <div id="capShade"></div>
-  <div id="lowShade"></div>
+  <div id="topShade"></div>
   <div id="outroShade"></div>
-  <!-- scene 1 / 2 -->
+  <!-- Act 1: unbroken plane hook -->
   <div class="k hl" id="hk1" style="top:205px;font-size:176px;"></div>
   <div class="k hl" id="hk2" style="top:440px;font-size:94px;"></div>
-  <div class="k hl" id="s2a" style="top:420px;font-size:136px;"></div>
   <div class="credit" id="cr1"><i class="dot"></i>实机画面 · 32KB Fighter（UI8 Forge）</div>
-  <div class="credit" id="cr2"><i class="dot"></i>实机画面 · WenWare（Vibe Jam 2026 第 3 名）</div>
-  <!-- deck -->
+  <div class="credit topL" id="cr2"><i class="dot"></i>实机画面 · WenWare（Vibe Jam 2026 第 3 名）</div>
+  <!-- Deck flanking copy -->
   <div class="k hl" id="dL1" style="top:380px;left:0;right:auto;width:700px;text-align:right;font-size:58px;color:#e9ecf0;"></div>
   <div class="k hl" id="dL2" style="top:470px;left:0;right:auto;width:700px;text-align:right;font-size:92px;"></div>
   <div class="k hl" id="dL3" style="top:380px;left:0;right:auto;width:700px;text-align:right;font-size:58px;color:#e9ecf0;"></div>
@@ -212,22 +217,24 @@ body { font-family: 'Noto Sans CJK SC', 'Inter', sans-serif; color: #fff; -webki
   <div class="feat" id="ft1" style="top:370px;"><b>✓</b>无需下载</div>
   <div class="feat" id="ft2" style="top:470px;"><b>✓</b>无需注册</div>
   <div class="feat" id="ft3" style="top:570px;"><b>✓</b>点开就玩</div>
-  <div class="k hl" id="flyT" style="top:850px;font-size:84px;"></div>
-  <!-- helix / trend -->
+  <!-- Full-screen WenWare captions (positioned cleanly out of timeline/map controls) -->
+  <div class="k hl" id="flyT" style="top:210px;font-size:78px;"></div>
+  <div id="stepPill"></div>
+  <!-- Helix / Trending -->
   <div class="k hl" id="hel1" style="top:58px;font-size:64px;color:#e9ecf0;"></div>
   <div class="k hl lime" id="hel2" style="top:140px;font-size:104px;"></div>
   <div class="chip" id="helChip" style="left:50%;top:960px;"><div class="dot"></div>每 6 小时自动抓取 · 完全免费</div>
   <div class="k hl" id="tr1" style="top:360px;left:130px;right:auto;text-align:left;font-size:100px;"></div>
   <div class="k" id="tr2" style="top:500px;left:134px;right:auto;text-align:left;font-size:40px;font-weight:800;color:#C8FF00;letter-spacing:0.03em;"></div>
   <div class="chip" id="trChip" style="left:130px;top:610px;"><div class="dot"></div>开发者可投稿 · 人工审核上架</div>
-  <!-- outro -->
+  <!-- Outro -->
   <div id="logo"><i></i></div>
   <div class="k hl lat" id="word" style="top:340px;font-size:176px;letter-spacing:-0.05em;"></div>
   <div class="k hl" id="tag" style="top:600px;font-size:58px;"></div>
   <div id="cta"><span>playdeck-9afy.onrender.com ↗</span><div class="sh"></div></div>
   <div class="k lat" id="small" style="top:900px;font-size:26px;font-weight:700;color:#7d8591;letter-spacing:0.4em;"></div>
   <div id="hrip" style="position:absolute;left:0;top:0;border-radius:50%;border:5px solid #C8FF00;opacity:0;"></div>
-  <div id="hcur" style="position:absolute;left:0;top:0;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;border:6px solid #C8FF00;box-shadow:0 0 30px rgba(200,255,0,0.75), inset 0 0 14px rgba(200,255,0,0.35);opacity:0;"></div>
+  <div id="hcur" style="position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:5px solid #C8FF00;box-shadow:0 0 28px rgba(200,255,0,0.8), inset 0 0 12px rgba(200,255,0,0.35);opacity:0;"></div>
 </div>
 <div id="flash"></div>
 <div id="vig"></div>
@@ -243,7 +250,6 @@ const prog = (t, a, b) => clamp((t - a) / (b - a));
 const lerp = (a, b, p) => a + (b - a) * p;
 const eOutExpo = p => p >= 1 ? 1 : 1 - Math.pow(2, -10 * p);
 const eInExpo = p => p <= 0 ? 0 : Math.pow(2, 10 * p - 10);
-const eInOutExpo = p => p <= 0 ? 0 : p >= 1 ? 1 : p < 0.5 ? Math.pow(2, 20 * p - 10) / 2 : (2 - Math.pow(2, -20 * p + 10)) / 2;
 const eOutCubic = p => 1 - Math.pow(1 - p, 3);
 const eInCubic = p => p * p * p;
 const eInOutCubic = p => p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
@@ -254,19 +260,29 @@ const beatEnv = (t, from, to) => { if (t < from || t > to) return 0; const ph = 
 const $ = id => document.getElementById(id);
 
 // ============================================================================
-// Media (live clips are deterministic 60fps frame sequences of the real sites)
+// Media
 // ============================================================================
 const CLIPS = window.CLIPS || {};
 const REAL = window.REAL_DIR;
+const FIGHTER_CLIP = CLIPS.fighter16_clean ? 'fighter16_clean' : 'fighter16';
+const WW_CLIP = CLIPS.wenware_play2 ? 'wenware_play2' : (CLIPS.wenware_play ? 'wenware_play' : 'wenware');
+const WW_META = (CLIPS[WW_CLIP] && CLIPS[WW_CLIP].meta) || {
+  w: 1920, h: 968, fps: 60, n: 430,
+  pan: { f0: 0, f1: 78, x0: 1152, x1: 614, y: 426 },
+  timeline: { f0: 88, f1: 142, x0: 1236, x1: 406, y: 913 },
+  expand: { f: 156, x: 1875, y: 728 },
+  pin: { f: 184, x: 1007, y: 278 },
+  submit: { f: 206, x: 1820, y: 913 },
+};
 const pending = [];
-function framePath(clip, f) {
-  const c = CLIPS[clip]; const n = c.n; const period = 2 * (n - 1);
-  let i = Math.floor(f); i = ((i % period) + period) % period; if (i >= n) i = period - i;
+function framePathClamped(clip, f) {
+  const c = CLIPS[clip];
+  const i = Math.max(0, Math.min(c.n - 1, Math.floor(f)));
   return c.dir + '/f_' + String(i).padStart(5, '0') + '.jpg';
 }
 function setLive(img, clip, f) {
   if (!CLIPS[clip]) return;
-  const src = framePath(clip, f);
+  const src = framePathClamped(clip, f);
   if (img.dataset.src !== src) { img.dataset.src = src; img.src = src; pending.push(img.decode().catch(() => {})); }
 }
 function el(tag, cls, parent, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; if (parent) parent.appendChild(e); return e; }
@@ -277,7 +293,7 @@ function setH(e, h) { if (e._h !== h) { e._h = h; e.innerHTML = h; } }
 function show(e, v) { const d = v ? '' : 'none'; if (e._d !== d) { e._d = d; e.style.display = d; } }
 function box(e, x, y, w, h) { setS(e, 'left', x.toFixed(2) + 'px'); setS(e, 'top', y.toFixed(2) + 'px'); setS(e, 'width', w.toFixed(2) + 'px'); setS(e, 'height', h.toFixed(2) + 'px'); }
 
-// 3D projection helper (CSS semantics: list applied right-to-left)
+// 3D projection helper
 function xf(pt, ops) {
   let [x, y, z] = pt;
   for (let i = ops.length - 1; i >= 0; i--) {
@@ -331,39 +347,43 @@ function kin(id, t, t0, o = {}) {
 }
 
 // ============================================================================
-// Timeline (seconds)
+// Timeline (seconds, synced to 120 BPM = 0.50s/beat)
 // ============================================================================
 const T = {
-  S2: 3.3,            // tab switch to WenWare
-  M1: 5.7, M1e: 6.7,  // browser (16:9) -> phone (9:16); WenWare content shrinks into card 0
-  SW0: 7.15,          // card 0 liked (swipe right)
-  TAP1: 7.75,         // tap "Be born" on 1 in 8 Billion
-  SW1: 8.85,          // card 1 liked
-  PLAY: 9.68,         // tap "直接去玩" on the 32KB Fighter card
-  X1: 9.75, X1e: 10.55,   // phone -> full-screen browser, card image expands into the game
-  X2: 13.6, X2e: 14.4,    // back into the phone
-  SW2: 14.45,         // card 2 liked
-  SW3: 15.0,          // card 3 skipped (swipe left)
-  HX: 15.5,           // phone leaves, helix
-  TR: 19.3,           // trending
-  OUT: 22.5,          // outro
-  END: 26.3,
+  // Act 1: 0.0 -> 4.20 unbroken 32KB Fighter flight in 16:9 desktop browser
+  M1: 4.20, M1m: 4.82, M1e: 5.25,  // two-stage morph: 4.20-4.82 browser->phone, 4.76-5.25 full->Card 0
+  SW0: 5.95,                        // swipe Card 0 (32KB Fighter) right -> reveals Card 1 (1 in 8 Billion)
+  TAP1: 6.80,                       // tap "Be born" on 1 in 8 Billion -> country roulette -> birth cert
+  SW1: 8.65,                        // swipe Card 1 right -> reveals Card 2 (WenWare)
+  PLAY: 9.50,                       // tap "直接去玩" on Card 2 (WenWare)
+  X1: 9.60, X1m: 9.95, X1e: 10.50,  // two-stage expand: 9.60-9.95 Card 2->full phone, 9.85-10.50 phone->full 16:9 browser (DROP beat 21!)
+  WW0: 9.95,                        // WenWare clip starts 1:1 60fps at 9.95s
+  X2: 17.90, X2m: 18.45, X2e: 18.85,// two-stage collapse after full 1.5s read of Stirling Bridge result card
+  SW2: 19.05,                       // swipe Card 2 (WenWare) right -> reveals Card 3 (BigTech)
+  SW3: 19.70,                       // swipe Card 3 (BigTech) left -> reveals Card 4 (Capybara)
+  HX: 20.25,                        // phone exits, 3D helix enters
+  TR: 23.75,                        // floor + trending glass panel
+  OUT: 27.00,                       // outro ring + CTA (beat 54 exact)
+  END: 30.80,
 };
 window.MAIN_DUR = T.END;
-const ff = t => t < T.S2 ? t * 60 : 150 + (t - 9.25) * 60;             // fighter16 clip frame
-const wf = t => Math.max(0, (t - T.S2) * 60);                           // wenware clip frame
-const lf = t => t < T.TAP1 ? Math.max(0, 48 - (T.TAP1 - t) * 60) : 48 + (t - T.TAP1) * 90;   // life clip (click at 48)
+
+// Strictly monotonic 1:1 60fps clip frame selectors (zero jumps, zero reverses)
+const ff = t => Math.max(0, t * 60);
+const lf = t => t < T.TAP1 ? Math.max(0, 48 - (T.TAP1 - t) * 60) : 48 + (t - T.TAP1) * 90;
+const wf = t => Math.max(0, (t - T.WW0) * 60);
+const wwTime = f => T.WW0 + f / 60.0;
 
 // ============================================================================
-// Build
+// Build DOM
 // ============================================================================
 const dev = $('dev'), chrome = $('chrome'), scr = $('scr'), app = $('app'), gl = $('gl'), glImg = $('glImg');
 const cardsHost = $('cards');
 const CARD = { x: 20, y: 140, w: 380, h: 676, r: 26 };
 const cardSpecs = [
-  { clip: 'wenware', img: 'wenware.jpg', title: 'WenWare', sub: '360° 穿越历史现场 · 猜年代', tech: 'Vibe Jam 2026', sw: T.SW0, dir: 1 },
+  { clip: FIGHTER_CLIP, img: 'fighter-32kb.jpg', title: '32KB 战斗机', sub: '只有 32KB · 浏览器秒开', tech: 'AI 生成', sw: T.SW0, dir: 1 },
   { clip: 'life', img: '1in8b-life.jpg', title: '1 in 8 Billion', sub: '随机投胎 · 过完一生', tech: '人生模拟', sw: T.SW1, dir: 1 },
-  { clip: 'fighter16', img: 'fighter-32kb.jpg', title: '32KB 战斗机', sub: '只有 32KB · 浏览器秒开', tech: 'AI 生成', sw: T.SW2, dir: 1 },
+  { clip: WW_CLIP, img: 'wenware.jpg', title: 'WenWare', sub: '360° 穿越历史 · 猜年代地点', tech: 'Vibe Jam 2026', sw: T.SW2, dir: 1 },
   { img: 'bigtech-simulator.jpg', title: '互联网大厂模拟器', sub: '从 P5 卷到 P10', tech: '文字模拟', sw: T.SW3, dir: -1 },
   { img: 'capybara-delivery.jpg', title: 'Capybara 快递', sub: 'Vibe Jam 2026 第 1 名', tech: 'Three.js', sw: 99, dir: 1 },
   { img: 'messenger-abeto.jpg', title: 'Messenger', sub: '迷你星球送信', tech: 'WebGL', sw: 99, dir: 1 },
@@ -383,7 +403,7 @@ const cards = cardSpecs.map((s, i) => {
 
 // Helix (landscape real screenshots)
 const helixSpecs = [
-  ['fighter-32kb.jpg', '32KB 战斗机', 'fighter16'], ['wenware.jpg', 'WenWare'], ['1in8b-life.jpg', '1 in 8 Billion'], ['bigtech-simulator.jpg', '大厂模拟器'],
+  ['fighter-32kb.jpg', '32KB 战斗机', FIGHTER_CLIP], ['wenware.jpg', 'WenWare'], ['1in8b-life.jpg', '1 in 8 Billion'], ['bigtech-simulator.jpg', '大厂模拟器'],
   ['capybara-delivery.jpg', 'Capybara 快递'], ['messenger-abeto.jpg', 'Messenger'], ['fly-pieter.jpg', 'Fly.pieter'], ['history-of-flights.jpg', 'History of Flights'],
   ['slow-roads.jpg', 'Slow Roads'], ['bruno-simon.jpg', 'Bruno Simon'], ['geofs.jpg', 'GeoFS'], ['townscaper-web.jpg', 'Townscaper'],
 ];
@@ -413,7 +433,7 @@ const trend = el('div', '', $('gTrend')); trend.id = 'trend';
 trend.innerHTML = `<div class="hd"><h4>🔥 全网热榜</h4><div id="tabs"><div id="tabInd"></div><span id="tw" class="on">周</span><span id="tm">月</span><span id="ty">年</span></div></div>`;
 const rowsData = [
   ['32KB 战斗机', 'AI 生成 · 浏览器秒开', 'fighter-32kb.jpg'],
-  ['WenWare', '360° 穿越历史 · 猜年代', 'wenware.jpg'],
+  ['WenWare', '360° 穿越历史 · 猜年代地点', 'wenware.jpg'],
   ['1 in 8 Billion', '随机投胎 · 过完一生', '1in8b-life.jpg'],
   ['互联网大厂模拟器', '从 P5 卷到 P10', 'bigtech-simulator.jpg'],
   ['Fly.pieter.com', 'AI 写出的飞行 MMO', 'fly-pieter.jpg'],
@@ -432,7 +452,6 @@ const ocards = oringImgs.map(f => { const c = el('div', 'ocard', $('gORing')); e
 // Texts
 split('hk1', '无需<span class="lime">下载</span>');
 split('hk2', '打开网页就能玩到<span class="lime">这种游戏</span>？');
-split('s2a', '这居然只是个<span class="lime">网页</span>？');
 split('dL1', '像刷短视频一样');
 split('dL2', '刷<span class="lime">好玩的网页</span>');
 split('dL3', '不喜欢就划走');
@@ -447,45 +466,51 @@ split('tag', '一划，玩遍全网<span class="lime">好玩的网页游戏</spa
 split('small', 'SWIPE · PLAY · DISCOVER');
 
 const FAV = { fly: '#3aa0ff', ww: '#2bd67b', pd: '#C8FF00' };
-function tabHTML(color, label, on) { return `<i class="fv" style="background:${color}"></i><span>${label}</span><span class="x">✕</span>`; }
+function tabHTML(color, label) { return `<i class="fv" style="background:${color}"></i><span>${label}</span><span class="x">✕</span>`; }
 
-// Dust particles (seeded)
+// Dust particles
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const dust = Array.from({ length: 170 }, () => ({ x: (rnd() - 0.5) * 4200, y: (rnd() - 0.5) * 2600, z: -2600 + rnd() * 3200, r: 1 + rnd() * 2.4, a: 0.12 + rnd() * 0.42, lime: rnd() < 0.28, sp: 0.4 + rnd() }));
 const dctx = $('dust').getContext('2d');
 
 // ============================================================================
-// Device geometry
+// Device geometry (clean two-stage morphs)
 // ============================================================================
 const B_WIN = { w: 1800, h: 1013, r: 18, bez: 0, ch: 112, rx: 0, ry: 0, s: 1, y: 0 };
 const B_FULL = { w: 1920, h: 1080, r: 0, bez: 0, ch: 112, rx: 0, ry: 0, s: 1, y: 0 };
 const PHONE = { w: 444, h: 960, r: 62, bez: 12, ch: 0, rx: 3, ry: -9, s: 1, y: 0 };
-function lerpDev(a, b, k, kh) {
+function lerpDev(a, b, k) {
   const o = {}; for (const key in a) o[key] = lerp(a[key], b[key], k);
-  if (kh !== undefined) o.h = lerp(a.h, b.h, kh);
   return o;
 }
 function phoneSway(t) { return { ...PHONE, ry: PHONE.ry + Math.sin(t * 0.8) * 2.2, rx: PHONE.rx + Math.sin(t * 0.6) * 1.0 }; }
 function devState(t) {
-  if (t < T.S2) {                                   // hook: window settles in
-    const k = eOutExpo(prog(t, 0, 1.4));
-    return { ...B_WIN, s: lerp(0.94, 1, k), rx: lerp(8, 0, k), ry: lerp(-6, 0, k) };
+  if (t < T.M1) {
+    // Opening: smooth settle into 16:9 browser window + gentle slow push-in
+    const k = eOutExpo(prog(t, 0, 1.35));
+    const push = 0.014 * eInOutSine(prog(t, 1.2, T.M1));
+    return { ...B_WIN, s: lerp(0.94, 1, k) + push, rx: lerp(7, 0, k), ry: lerp(-5, 0, k) };
   }
-  if (t < T.M1) return { ...B_WIN, s: 1 + 0.015 * eInOutSine(prog(t, T.S2, T.M1)) };
-  if (t < T.M1e) {
-    const a = { ...B_WIN, s: 1.015 };
-    const p = prog(t, T.M1, T.M1e);
-    return lerpDev(a, phoneSway(t), eInOutExpo(p), eInOutExpo(prog(t, T.M1 + 0.06, T.M1e)));
+  if (t < T.M1m) {
+    // Stage 1 of Morph 1: 16:9 browser cleanly morphs into 9:16 phone frame
+    const a = { ...B_WIN, s: 1.014 };
+    return lerpDev(a, phoneSway(t), eInOutCubic(prog(t, T.M1, T.M1m)));
   }
-  if (t < T.X1) return phoneSway(t);
-  if (t < T.X1e) { const p = prog(t, T.X1, T.X1e); return lerpDev(phoneSway(t), B_FULL, eInOutExpo(p), eInOutExpo(prog(t, T.X1, T.X1e - 0.06))); }
+  if (t < T.X1m - 0.10) return phoneSway(t);
+  if (t < T.X1e) {
+    // Stage 2 of Morph 2: 9:16 phone cleanly expands into full-screen 16:9 browser
+    return lerpDev(phoneSway(t), B_FULL, eInOutCubic(prog(t, T.X1m - 0.10, T.X1e)));
+  }
   if (t < T.X2) return { ...B_FULL };
-  if (t < T.X2e) { const p = prog(t, T.X2, T.X2e); return lerpDev(B_FULL, phoneSway(t), eInOutExpo(p), eInOutExpo(prog(t, T.X2 + 0.06, T.X2e))); }
+  if (t < T.X2m) {
+    // Stage 1 of Morph 3: full-screen 16:9 browser shrinks cleanly into 9:16 phone
+    return lerpDev(B_FULL, phoneSway(t), eInOutCubic(prog(t, T.X2, T.X2m)));
+  }
   const ph = phoneSway(t);
   const out = eInExpo(prog(t, T.HX, T.HX + 0.55));
   return { ...ph, s: 1 - 0.55 * out, ry: ph.ry - 30 * out, y: -60 * out };
 }
-function cardRectInScr(scrW, scrH) {     // card 0 rect in #scr coordinates (app is centred in scr)
+function cardRectInScr(scrW, scrH) {
   const ox = (scrW - 420) / 2, oy = (scrH - 936) / 2;
   return { x: ox + CARD.x, y: oy + CARD.y, w: CARD.w, h: CARD.h };
 }
@@ -506,11 +531,12 @@ window.renderFrame = async function (t) {
     box(dev, x, y, d.w, d.h);
     setS(dev, 'borderRadius', d.r.toFixed(2) + 'px');
     setT(dev, `rotateX(${d.rx.toFixed(3)}deg) rotateY(${d.ry.toFixed(3)}deg) scale(${d.s.toFixed(4)})`);
-    const phoneK = clamp((1800 - d.w) / (1800 - 444));        // 0 = browser, 1 = phone
+    const phoneK = clamp((1800 - d.w) / (1800 - 444));
     setS(dev, 'boxShadow', `0 ${40 + 20 * phoneK}px ${120}px rgba(0,0,0,${0.55 + 0.15 * phoneK}), 0 0 0 1px rgba(255,255,255,0.05)`);
     setO(dev, t > T.HX ? 1 - prog(t, T.HX + 0.2, T.HX + 0.55) : 1);
-    // chrome
-    const chOp = clamp(1 - phoneK * 2.2);
+
+    // Browser chrome
+    const chOp = clamp(1 - phoneK * 2.4);
     setO(chrome, chOp); show(chrome, chOp > 0.001);
     box(chrome, 0, 0, d.w, d.ch);
     const sx = d.bez, sy = d.bez + d.ch, sw = d.w - 2 * d.bez, sh = d.h - 2 * d.bez - d.ch;
@@ -518,54 +544,57 @@ window.renderFrame = async function (t) {
     const ir = Math.max(0, d.r - d.bez);
     setS(scr, 'borderRadius', d.ch > 1 ? `0 0 ${ir.toFixed(1)}px ${ir.toFixed(1)}px` : ir.toFixed(1) + 'px');
 
-    // tabs + URL per phase
-    let tabs, url = '', sel = false, caret = 0, load = 0;
-    if (t < T.S2) { tabs = [[FAV.fly, 'Fly · 32KB Fighter', 1]]; url = 'remix.ui8.ai/fly'; }
-    else if (t < T.M1 + 0.5) {
-      const nt = eOutExpo(prog(t, T.S2, T.S2 + 0.25));
-      tabs = [[FAV.fly, 'Fly · 32KB Fighter', 0], [FAV.ww, 'WenWare', 1, nt]];
-      const full = 'wen-ware.com/play'; const n = Math.floor(prog(t, T.S2 + 0.12, T.S2 + 0.42) * full.length);
-      url = n > 0 ? full.slice(0, n) : '';
-      caret = t < T.S2 + 0.55 ? 1 : 0;
-      load = eOutExpo(prog(t, T.S2 + 0.44, T.S2 + 0.7)) * (1 - prog(t, T.S2 + 0.8, T.S2 + 0.95));
-    } else {
-      tabs = [[FAV.pd, 'PlayDeck', 0], [FAV.fly, 'Fly · 32KB Fighter', 1, 1]]; url = 'remix.ui8.ai/fly';
-      load = eOutExpo(prog(t, T.X1 + 0.1, T.X1 + 0.5)) * (1 - prog(t, T.X1 + 0.6, T.X1 + 0.75));
-    }
+    // Tabs + URL
     const tA = $('tabA'), tB = $('tabB');
-    setH(tA, tabHTML(tabs[0][0], tabs[0][1])); tA.className = 'tab' + (tabs[0][2] ? ' on' : '');
-    if (tabs[1]) { setH(tB, tabHTML(tabs[1][0], tabs[1][1])); tB.className = 'tab' + (tabs[1][2] ? ' on' : ''); setS(tB, 'width', (340 * tabs[1][3]).toFixed(1) + 'px'); show(tB, true); }
-    else show(tB, false);
-    setH($('urlTxt'), url);
-    setO($('urlCaret'), caret * (Math.floor(t / 0.2) % 2 ? 0.2 : 1));
+    let load = 0;
+    if (t < T.X1) {
+      setH(tA, tabHTML(FAV.fly, 'Fly · 32KB Fighter')); tA.className = 'tab on';
+      show(tB, false);
+      setH($('urlTxt'), 'remix.ui8.ai/fly');
+    } else {
+      setH(tA, tabHTML(FAV.pd, 'PlayDeck')); tA.className = 'tab';
+      setH(tB, tabHTML(FAV.ww, 'WenWare · 穿越历史')); tB.className = 'tab on'; show(tB, true);
+      setH($('urlTxt'), 'wen-ware.com/play');
+      load = eOutExpo(prog(t, T.X1m, T.X1e - 0.05)) * (1 - prog(t, T.X1e + 0.05, T.X1e + 0.25));
+    }
     setT($('loadBar'), `scaleX(${load > 0 ? Math.max(0.02, load) : 0})`); setO($('loadBar'), load > 0 ? 1 : 0);
 
-    // ---- game layer (#gl) rect ----
+    // ---- Game layer (#gl, z-index: 50, ALWAYS strictly above #app) ----
     const full = { x: 0, y: 0, w: sw, h: sh };
     const cr = cardRectInScr(sw, sh);
-    let glR = null, glRad = 0, glClip = null, glF = 0;
-    if (t < T.M1) { glR = full; }
-    else if (t < T.M1e) { const k = eInOutCubic(prog(t, T.M1 + 0.3, T.M1e)); glR = lerpRect(full, cr, k); glRad = CARD.r * k; }
-    else if (t >= T.X1 && t < T.X1e) { const k = eInOutCubic(prog(t, T.X1, T.X1e - 0.3)); glR = lerpRect(cr, full, k); glRad = CARD.r * (1 - k); }
-    else if (t >= T.X1e && t < T.X2) { glR = full; }
-    else if (t >= T.X2 && t < T.X2e) { const k = eInOutCubic(prog(t, T.X2 + 0.3, T.X2e)); glR = lerpRect(full, cr, k); glRad = CARD.r * k; }
+    let glR = null, glRad = 0;
+    if (t < T.M1m - 0.06) {
+      glR = full; glRad = 0;
+    } else if (t < T.M1e) {
+      // Stage 2 of Morph 1: full phone screen -> exact Card 0 box
+      const k = eInOutCubic(prog(t, T.M1m - 0.06, T.M1e));
+      glR = lerpRect(full, cr, k); glRad = CARD.r * k;
+    } else if (t >= T.X1 && t < T.X1m) {
+      // Stage 1 of Morph 2: exact Card 2 box -> full phone screen
+      const k = eInOutCubic(prog(t, T.X1, T.X1m));
+      glR = lerpRect(cr, full, k); glRad = CARD.r * (1 - k);
+    } else if (t >= T.X1m && t < T.X2m - 0.04) {
+      // Full-bleed inside browser (and during browser->phone shrink Stage 1)
+      glR = full; glRad = 0;
+    } else if (t >= T.X2m - 0.04 && t < T.X2e) {
+      // Stage 2 of Morph 3: full phone screen -> exact Card 2 box
+      const k = eInOutCubic(prog(t, T.X2m - 0.04, T.X2e));
+      glR = lerpRect(full, cr, k); glRad = CARD.r * k;
+    }
     show(gl, !!glR);
     if (glR) {
-      box(gl, glR.x, glR.y, glR.w, glR.h); setS(gl, 'borderRadius', glRad.toFixed(1) + 'px');
-      // hook = fighter, S2 = tab switch to WenWare (quick crossfade), later = fighter
-      const g2 = $('gl2');
-      if (t < T.S2 + 0.6) {
-        setLive(glImg, 'fighter16', ff(t));
-        const sw2 = prog(t, T.S2 + 0.62, T.S2 + 0.74);
-        if (t >= T.S2 + 0.5) { setLive(g2, 'wenware', wf(t)); }
-        setO(g2, sw2);
-      } else if (t < T.M1e + 0.01) { setLive(glImg, 'wenware', wf(t)); setO(g2, 0); }
-      else { setLive(glImg, 'fighter16', ff(t)); setO(g2, 0); }
-      if (t >= T.S2 + 0.74 && t < T.M1e + 0.01) setO(g2, 0);
+      box(gl, glR.x, glR.y, glR.w, glR.h);
+      setS(gl, 'borderRadius', glRad.toFixed(1) + 'px');
+      if (t < T.M1e + 0.01) setLive(glImg, FIGHTER_CLIP, ff(t));
+      else setLive(glImg, WW_CLIP, wf(t));
     }
 
-    // ---- PlayDeck app ----
-    const appOp = t < T.M1 ? 0 : t < T.X1 ? prog(t, T.M1 + 0.35, T.M1 + 0.7) : t < T.X2 ? 1 - prog(t, T.X1 + 0.05, T.X1 + 0.3) : prog(t, T.X2 + 0.3, T.X2 + 0.65);
+    // ---- PlayDeck app (#app, z-index: 1, isolation: isolate) ----
+    // Never visible while #dev is wide; fades in strictly after phone silhouette forms
+    let appOp = 0;
+    if (t >= T.M1m - 0.08 && t < T.X1) appOp = prog(t, T.M1m - 0.08, T.M1m + 0.14);
+    else if (t >= T.X1 && t < T.X1m) appOp = 1 - prog(t, T.X1 + 0.18, T.X1m);
+    else if (t >= T.X2m - 0.06) appOp = prog(t, T.X2m - 0.06, T.X2m + 0.14);
     show(app, appOp > 0.001); setO(app, appOp);
     box(app, (sw - 420) / 2, (sh - 936) / 2, 420, 936);
     if (appOp > 0.001) renderApp(t);
@@ -584,7 +613,7 @@ window.renderFrame = async function (t) {
       const fi = eOutExpo(prog(t, T.HX + i * 0.03, T.HX + 0.6 + i * 0.03));
       setT(c, `rotateY(${i * 360 / HEL_N}deg) translateZ(${HEL_R - 700 * (1 - fi)}px)`);
       setO(c, fi * (1 - exitH));
-      if (c._clip) setLive(c._img, c._clip, t * 60);
+      if (c._clip) setLive(c._img, c._clip, (t - T.HX) * 60);
       else setT(c._img, `scale(${1.06 + 0.04 * Math.sin(t * 0.6 + i)}) translateX(${Math.sin(t * 0.5 + i) * 10}px)`);
     });
     setT($('ring2'), `translate3d(0,470px,0) rotateY(${-ang * 0.6 + 12}deg)`);
@@ -597,6 +626,7 @@ window.renderFrame = async function (t) {
   // ---------------- FLOOR + TRENDING ----------------
   const flOn = t > T.TR - 0.2 && t < T.OUT + 0.4; show($('gFloor'), flOn); show($('gTrend'), flOn);
   CAM = [];
+  let trendCursor = false;
   if (flOn) {
     const fin = eOutCubic(prog(t, T.TR - 0.1, T.TR + 0.5)), fout = eInCubic(prog(t, T.OUT - 0.4, T.OUT + 0.05));
     setT($('gFloor'), `translate3d(0,${430 + 300 * (1 - fin) + 400 * fout}px,-600px) rotateX(68deg)`);
@@ -606,7 +636,7 @@ window.renderFrame = async function (t) {
     const tin = eOutExpo(prog(u, 0.25, 0.85)), tout = eInCubic(prog(t, T.OUT - 0.45, T.OUT - 0.05));
     const tOps = [['t', 400, -10 + 100 * (1 - tin), 80 - 1100 * (1 - tin) + 700 * tout], ['s', 0.84], ['rx', 6 + 40 * (1 - tin)], ['ry', -12 + Math.sin(t * 0.8) * 3]];
     setT(trend, camCSS(tOps)); setO(trend, tin * (1 - tout));
-    const TS = T.TR + 1.85;  // tab switch
+    const TS = T.TR + 1.85;
     const ts = eInOutCubic(prog(t, TS, TS + 0.27));
     setT($('tabInd'), `translateX(${104 * ts}px)`);
     $('tw').className = ts < 0.5 ? 'on' : ''; $('tm').className = ts >= 0.5 ? 'on' : '';
@@ -625,6 +655,7 @@ window.renderFrame = async function (t) {
     // HUD cursor taps "月"
     const hc = $('hcur'), hr = $('hrip');
     if (t > TS - 0.6 && t < TS + 0.8) {
+      trendCursor = true;
       const tabPt = project(xf([450 - 56 - 104 * 1.5 - 8, -530 + 54 + 43, 4], tOps));
       const startPt = project(xf([0, 200, 4], tOps));
       const k = eInOutCubic(prog(t, TS - 0.5, TS - 0.05));
@@ -636,49 +667,126 @@ window.renderFrame = async function (t) {
       const rp = prog(t, TS - 0.03, TS + 0.45); const rs = 40 + 220 * eOutCubic(rp);
       hr.style.width = hr.style.height = rs + 'px';
       setT(hr, `translate3d(${cx - rs / 2}px,${cy - rs / 2}px,0)`); setO(hr, rp > 0 && rp < 1 ? (1 - rp) * 0.9 : 0);
+    }
+  }
+
+  // ---------------- Full-screen WenWare synced HUD cursor ----------------
+  if (!trendCursor) {
+    const hc = $('hcur'), hr = $('hrip');
+    const CH = 112; // exact browser chrome offset in B_FULL
+    const tPan0 = wwTime(WW_META.pan.f0), tPan1 = wwTime(WW_META.pan.f1);
+    const tTl0 = wwTime(WW_META.timeline.f0), tTl1 = wwTime(WW_META.timeline.f1);
+    const tExp = wwTime(WW_META.expand.f);
+    const tPin = wwTime(WW_META.pin.f);
+    const tSub = wwTime(WW_META.submit.f);
+    const curStart = T.X1e + 0.04, curEnd = tSub + 0.48;
+    if (t >= curStart && t <= curEnd) {
+      const pts = [
+        [tPan0, WW_META.pan.x0, WW_META.pan.y + CH, true],
+        [tPan1, WW_META.pan.x1, WW_META.pan.y + CH, false],
+        [tTl0, WW_META.timeline.x0, WW_META.timeline.y + CH, true],
+        [tTl1, WW_META.timeline.x1, WW_META.timeline.y + CH, false],
+        [tExp, WW_META.expand.x, WW_META.expand.y + CH, false],
+        [tPin, WW_META.pin.x, WW_META.pin.y + CH, false],
+        [tSub, WW_META.submit.x, WW_META.submit.y + CH, false],
+        [curEnd, WW_META.submit.x, WW_META.submit.y + CH, false],
+      ];
+      let cx = pts[0][1], cy = pts[0][2];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ta, ax, ay, isDrag] = pts[i], [tb, bx, by] = pts[i + 1];
+        if (t >= ta && t <= tb) {
+          const k = eInOutCubic(prog(t, ta, tb));
+          const lift = isDrag ? 0 : -44 * Math.sin(Math.PI * prog(t, ta, tb));
+          cx = lerp(ax, bx, k); cy = lerp(ay, by, k) + lift;
+        } else if (t > tb) { cx = bx; cy = by; }
+      }
+      const dragNow = (t >= tPan0 && t <= tPan1) || (t >= tTl0 && t <= tTl1);
+      const tapNow = bump(t, tExp - 0.05, tExp + 0.10) + bump(t, tPin - 0.05, tPin + 0.10) + bump(t, tSub - 0.05, tSub + 0.10);
+      const pr = Math.min(1, (dragNow ? 0.85 : 0) + tapNow);
+      const op = prog(t, curStart, curStart + 0.18) * (1 - prog(t, tSub + 0.18, curEnd));
+      setT(hc, `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0) scale(${(1 - 0.22 * pr).toFixed(3)})`);
+      hc.style.background = `rgba(200,255,0,${(0.10 + 0.38 * pr).toFixed(3)})`;
+      setO(hc, op);
+      // Tap ripple on Expand / Pin / Submit
+      let rp = 0, rx = cx, ry = cy;
+      for (const [tt, tx, ty] of [[tExp, WW_META.expand.x, WW_META.expand.y + CH], [tPin, WW_META.pin.x, WW_META.pin.y + CH], [tSub, WW_META.submit.x, WW_META.submit.y + CH]]) {
+        const p = prog(t, tt - 0.02, tt + 0.44);
+        if (p > 0 && p < 1) { rp = p; rx = tx; ry = ty; }
+      }
+      const rs = 34 + 190 * eOutCubic(rp);
+      hr.style.width = hr.style.height = rs + 'px';
+      setT(hr, `translate3d(${(rx - rs / 2).toFixed(1)}px,${(ry - rs / 2).toFixed(1)}px,0)`);
+      setO(hr, rp > 0 && rp < 1 ? (1 - rp) * 0.92 : 0);
     } else { setO(hc, 0); setO(hr, 0); }
-  } else { setO($('hcur'), 0); setO($('hrip'), 0); }
+
+    // Subtle step pill during interactive WenWare guess (top center, never blocks map/timeline/card)
+    const sp = $('stepPill');
+    let spHtml = '', spOp = 0;
+    if (t >= tTl0 + 0.12 && t < tExp - 0.10) {
+      spHtml = '<b>STEP 1</b> 拖动时间轴 · 猜历史年代';
+      spOp = prog(t, tTl0 + 0.12, tTl0 + 0.34) * (1 - prog(t, tExp - 0.25, tExp - 0.10));
+    } else if (t >= tExp - 0.05 && t < tSub + 0.10) {
+      spHtml = '<b>STEP 2</b> 展开世界地图 · 标出地点';
+      spOp = prog(t, tExp - 0.05, tExp + 0.18) * (1 - prog(t, tSub - 0.05, tSub + 0.10));
+    } else if (t >= tSub + 0.15 && t < T.X2 - 0.15) {
+      spHtml = '<b>揭晓答案</b> 实时计算距离误差与年代得分';
+      spOp = prog(t, tSub + 0.15, tSub + 0.45) * (1 - prog(t, T.X2 - 0.45, T.X2 - 0.15));
+    }
+    if (spOp > 0.001) {
+      setH(sp, spHtml);
+      setO(sp, spOp);
+      setT(sp, `translateX(-50%) translateY(${(14 * (1 - spOp)).toFixed(1)}px)`);
+    } else setO(sp, 0);
+  } else {
+    setO($('stepPill'), 0);
+  }
 
   // ---------------- OUTRO ----------------
   const oOn = t > T.OUT - 0.1; show($('gORing'), oOn); show($('outroBg'), oOn);
   if (oOn) {
     setO($('outroBg'), 0.55 * eOutCubic(prog(t, T.OUT, T.OUT + 0.7)));
-    setLive($('outroImg'), 'fighter16', 60 + (t - T.OUT) * 60);
+    setLive($('outroImg'), FIGHTER_CLIP, (t - T.OUT) * 60);
     const oi = eOutExpo(prog(t, T.OUT + 0.05, T.OUT + 0.95));
     setT($('gORing'), `translate3d(0,-20px,${-1000 - 900 * (1 - oi)}px) rotateX(-8deg) rotateY(${(t - T.OUT) * 22}deg)`);
     ocards.forEach((c, i) => { setT(c, `rotateY(${i * 360 / ocards.length}deg) translateZ(1150px)`); setO(c, oi * 0.9); });
   }
 
   // ---------------- HUD typography ----------------
-  kin('hk1', t, 1.0, { stagger: 0.07, dur: 0.5, z: 1100, rx: -80, sc: 1.3, exit: 3.02, exitZ: 1300 });
-  kin('hk2', t, 1.38, { stagger: 0.035, dur: 0.5, z: 800, rx: -75, exit: 3.06, exitZ: 1200 });
+  // Act 1: unbroken plane hook (1.00 -> 3.85s)
+  kin('hk1', t, 1.00, { stagger: 0.07, dur: 0.5, z: 1100, rx: -80, sc: 1.3, exit: 3.45, exitZ: 1300 });
+  kin('hk2', t, 1.38, { stagger: 0.035, dur: 0.5, z: 800, rx: -75, exit: 3.50, exitZ: 1200 });
   setT($('hk1'), `translate3d(${Math.sin(t * 90) * 8 * beatEnv(t, 1.0, 1.2)}px,0,0)`);
-  kin('s2a', t, T.S2 + 0.85, { stagger: 0.05, dur: 0.5, z: 1000, rx: -75, sc: 1.2, exit: T.M1 - 0.25, exitZ: 1200 });
-  setO($('capShade'), Math.max(prog(t, 0.85, 1.2) * (1 - prog(t, 3.0, 3.3)), prog(t, T.S2 + 0.75, T.S2 + 1.0) * (1 - prog(t, T.M1 - 0.25, T.M1))));
+  setO($('capShade'), prog(t, 0.85, 1.2) * (1 - prog(t, 3.45, 3.90)));
   const crIn = (id, a, b) => { const k = eOutExpo(prog(t, a, a + 0.45)) * (1 - prog(t, b, b + 0.25)); setO($(id), k); setT($(id), `translateX(${-40 * (1 - k)}px)`); };
-  crIn('cr1', 0.3, T.S2 + 0.5); crIn('cr2', T.S2 + 0.9, T.M1 - 0.1);
-  // deck
-  kin('dL1', t, T.M1 + 0.75, { stagger: 0.03, dur: 0.5, z: 500, exit: T.X1 - 0.15, exitZ: 700 });
-  kin('dL2', t, T.M1 + 0.9, { stagger: 0.045, dur: 0.5, z: 700, exit: T.X1 - 0.12, exitZ: 800 });
+  crIn('cr1', 0.30, T.M1 - 0.15);
+  crIn('cr2', T.X1e + 0.10, T.X2 - 0.25);
+
+  // Deck flanking copy (lands crisply right as Card 0 settles into the phone)
+  kin('dL1', t, T.M1e - 0.18, { stagger: 0.025, dur: 0.42, z: 500, exit: T.X1 - 0.10, exitZ: 700 });
+  kin('dL2', t, T.M1e - 0.05, { stagger: 0.035, dur: 0.42, z: 700, exit: T.X1 - 0.08, exitZ: 800 });
   ['ft1', 'ft2', 'ft3'].forEach((id, i) => {
-    const a = T.M1 + 1.05 + i * 0.16;
-    const k = eOutExpo(prog(t, a, a + 0.5)) * (1 - eInCubic(prog(t, T.X1 - 0.18 + i * 0.03, T.X1 + 0.1 + i * 0.03)));
+    const a = T.M1e + 0.02 + i * 0.13;
+    const k = eOutExpo(prog(t, a, a + 0.45)) * (1 - eInCubic(prog(t, T.X1 - 0.14 + i * 0.03, T.X1 + 0.12 + i * 0.03)));
     setO($(id), k); setT($(id), `translateX(${80 * (1 - k)}px) scale(${0.92 + 0.08 * k})`);
   });
-  kin('flyT', t, T.X1e + 0.35, { stagger: 0.035, dur: 0.5, z: 700, exit: T.X2 - 0.3, exitZ: 900 });
-  setO($('lowShade'), prog(t, T.X1e + 0.2, T.X1e + 0.5) * (1 - prog(t, T.X2 - 0.3, T.X2)));
-  crIn('cr1', 0.3, T.S2 + 0.5);
-  if (t > T.X1e) { const k = eOutExpo(prog(t, T.X1e + 0.1, T.X1e + 0.55)) * (1 - prog(t, T.X2 - 0.3, T.X2 - 0.05)); setO($('cr1'), k); setT($('cr1'), `translateX(${-40 * (1 - k)}px)`); }
-  kin('dL3', t, T.X2e - 0.05, { stagger: 0.03, dur: 0.5, z: 500, exit: T.HX, exitZ: 700 });
-  kin('dL4', t, T.X2e + 0.1, { stagger: 0.045, dur: 0.5, z: 700, exit: T.HX + 0.03, exitZ: 800 });
-  // helix / trending
+
+  // Full-screen WenWare intro headline (lands cleanly by 10.65s, exits cleanly before STEP 1 pill)
+  kin('flyT', t, T.X1e - 0.15, { stagger: 0.02, dur: 0.35, z: 700, exit: T.WW0 + 1.18, exitZ: 900 });
+  setO($('topShade'), prog(t, T.X1e - 0.15, T.X1e + 0.15) * (1 - prog(t, T.WW0 + 1.18, T.WW0 + 1.48)));
+
+  // Deck return copy (after collapse back to phone)
+  kin('dL3', t, T.X2e - 0.05, { stagger: 0.03, dur: 0.45, z: 500, exit: T.HX, exitZ: 700 });
+  kin('dL4', t, T.X2e + 0.08, { stagger: 0.045, dur: 0.45, z: 700, exit: T.HX + 0.03, exitZ: 800 });
+
+  // Helix / Trending
   kin('hel1', t, T.HX + 0.3, { stagger: 0.04, dur: 0.5, z: 600, exit: T.TR - 0.3, exitZ: 900 });
   kin('hel2', t, T.HX + 0.48, { stagger: 0.045, dur: 0.5, z: 700, exit: T.TR - 0.28, exitZ: 900 });
   kin('tr1', t, T.TR + 0.35, { stagger: 0.045, dur: 0.5, z: 700, exit: T.OUT - 0.4, exitZ: 900 });
   kin('tr2', t, T.TR + 0.6, { stagger: 0.015, dur: 0.45, z: 300, rx: -40, y: 20, exit: T.OUT - 0.38 });
   const chipIn = (id, a, b, cx) => { const k = eOutExpo(prog(t, a, a + 0.5)) * (1 - prog(t, b, b + 0.25)); setO($(id), k); setT($(id), `${cx ? 'translateX(-50%) ' : ''}translateY(${30 * (1 - k)}px) scale(${0.92 + 0.08 * k})`); };
-  chipIn('helChip', T.HX + 1.2, T.TR - 0.35, true); chipIn('trChip', T.TR + 2.6, T.OUT - 0.4, false);
-  // outro
+  chipIn('helChip', T.HX + 1.2, T.TR - 0.35, true); chipIn('trChip', T.TR + 2.4, T.OUT - 0.4, false);
+
+  // Outro
   kin('word', t, T.OUT + 0.55, { stagger: 0.05, dur: 0.6, z: 700, rx: -90, y: 40 });
   kin('tag', t, T.OUT + 1.0, { stagger: 0.025, dur: 0.5, z: 300, rx: -50, y: 30 });
   kin('small', t, T.OUT + 2.1, { stagger: 0.02, dur: 0.5, z: 200, rx: -40, y: 20 });
@@ -690,15 +798,15 @@ window.renderFrame = async function (t) {
   setO($('cta'), clamp(ci * 2.5));
   setT($('cta'), `translateX(-50%) scale(${lerp(0.6, 1, eOutBack(ci, 2))})`);
   setT($('cta').querySelector('.sh'), `translateX(${lerp(0, 1400, eInOutCubic(prog(t, T.OUT + 2.2, T.OUT + 2.8)))}px) skewX(-20deg)`);
-  setO($('flash'), 0.5 * bump(t, T.X1e - 0.08, T.X1e + 0.12));
+  setO($('flash'), 0.45 * bump(t, T.X1e - 0.08, T.X1e + 0.12));
   setO($('fade'), eInCubic(prog(t, T.END - 0.45, T.END)));
 
-  // background glow drift
+  // Background glow drift
   setT($('glow'), `translate3d(${Math.sin(t * 0.5) * 120}px,${Math.cos(t * 0.4) * 80}px,0)`);
 
   // Dust
   dctx.clearRect(0, 0, 1920, 1080);
-  const dustOp = t < T.M1 ? 0 : (t > T.X1 && t < T.X2e ? 0 : 1);
+  const dustOp = t < T.M1 ? 0 : (t > T.X1m && t < T.X2m ? 0 : 1);
   if (dustOp) {
     dctx.globalCompositeOperation = 'lighter';
     for (const d of dust) {
@@ -724,8 +832,11 @@ function swipeOf(c, t) {
   return { x, rz: x * 0.045, out: fling, drag, y: -30 * fling };
 }
 function renderApp(t) {
-  // stack depth: how many cards above this one have been flung away
   let shift = 0;
+  // Delay revealing underlying deck cards during morph settle so bright cards never peek behind #gl
+  const stackReveal1 = t < T.M1e ? prog(t, T.M1e - 0.14, T.M1e) : 1;
+  const stackReveal2 = (t >= T.X2 && t < T.X2e) ? prog(t, T.X2e - 0.14, T.X2e) : 1;
+
   cards.forEach((c, i) => {
     const sw = swipeOf(c, t);
     const d = i - shift;
@@ -736,44 +847,52 @@ function renderApp(t) {
     const dd = Math.max(0, d);
     const sc = 1 - 0.055 * dd, ty = 22 * dd;
     setT(c, `translate3d(${sw.x.toFixed(2)}px,${(ty + (sw.y || 0)).toFixed(2)}px,0) rotate(${sw.rz.toFixed(2)}deg) scale(${sc.toFixed(4)})`);
-    setO(c, clamp(3 - dd));
+    let cardOp = clamp(3 - dd);
+    if (i > 0 && t < T.M1e) cardOp *= stackReveal1;
+    if (i > 2 && t >= T.X2 && t < T.X2e) cardOp *= stackReveal2;
+    setO(c, cardOp);
     setO(c.dim, clamp(dd * 0.3));
     setO(c.like, c.spec.dir > 0 ? clamp(sw.drag * 1.6) : 0);
     setO(c.pass, c.spec.dir < 0 ? clamp(sw.drag * 1.6) : 0);
-    // live clips
-    if (c.spec.clip === 'wenware') setLive(c.img, 'wenware', wf(t));
+    if (c.spec.clip === FIGHTER_CLIP) setLive(c.img, FIGHTER_CLIP, ff(t));
     if (c.spec.clip === 'life') setLive(c.img, 'life', lf(t));
-    if (c.spec.clip === 'fighter16') setLive(c.img, 'fighter16', ff(t));
+    if (c.spec.clip === WW_CLIP) setLive(c.img, WW_CLIP, wf(t));
   });
-  // card chrome handoffs with the game layer
+
+  // Pixel-exact handoffs with #gl
   const c0 = cards[0], c1 = cards[1], c2 = cards[2];
   show(c0, c0._d !== 'none' && t >= T.M1e);
-  const ch0 = prog(t, T.M1e, T.M1e + 0.25); setO(c0.cap, ch0); setO(c0.pills, ch0);
-  const ch1 = 1 - prog(t, T.TAP1 - 0.3, T.TAP1 - 0.18) + prog(t, T.SW1 - 0.25, T.SW1 - 0.05); setO(c1.cap, clamp(ch1)); setO(c1.pills, clamp(ch1)); setO(c1.shade, 0.3 + 0.7 * clamp(ch1));
+  const ch0 = prog(t, T.M1e, T.M1e + 0.24); setO(c0.cap, ch0); setO(c0.pills, ch0);
+
+  // Card 1 (1 in 8 Billion): clear caption briefly so "Be born" button + roulette + certificate shine cleanly
+  const ch1 = 1 - prog(t, T.TAP1 - 0.35, T.TAP1 - 0.18) + prog(t, T.SW1 - 0.22, T.SW1 - 0.05);
+  setO(c1.cap, clamp(ch1)); setO(c1.pills, clamp(ch1)); setO(c1.shade, 0.25 + 0.75 * clamp(ch1));
+
+  // Card 2 (WenWare): hidden while #gl owns full-screen / morph; caption clears on PLAY tap and returns after X2e
   const hide2 = t >= T.X1 && t < T.X2e;
   if (hide2) show(c2, false);
-  const ch2 = (1 - prog(t, T.PLAY + 0.02, T.X1)) * (t < T.X2e ? 1 : 0) + (t >= T.X2e ? prog(t, T.X2e, T.X2e + 0.2) : 0);
+  const ch2 = (1 - prog(t, T.PLAY + 0.02, T.X1)) * (t < T.X2e ? 1 : 0) + (t >= T.X2e ? prog(t, T.X2e, T.X2e + 0.18) : 0);
   setO(c2.cap, clamp(ch2)); setO(c2.pills, clamp(ch2));
 
-  // buttons
-  const press = bump(t, T.PLAY - 0.08, T.PLAY + 0.1);
+  // Bottom buttons feedback
+  const press = bump(t, T.PLAY - 0.08, T.PLAY + 0.10);
   setT($('aPlay'), `scale(${1 - 0.08 * press})`);
   $('aPlay').style.boxShadow = `0 12px ${34 + 40 * press}px rgba(200,255,0,${0.4 + 0.5 * press})`;
   setT($('aLike'), `scale(${1 + 0.16 * (bump(t, T.SW0 + 0.15, T.SW0 + 0.45) + bump(t, T.SW1 + 0.15, T.SW1 + 0.45) + bump(t, T.SW2 + 0.15, T.SW2 + 0.45))})`);
   setT($('aSkip'), `scale(${1 + 0.16 * bump(t, T.SW3 + 0.15, T.SW3 + 0.45)})`);
 
-  // finger cursor (app coordinates)
+  // Finger cursor inside phone app
   const cardP = (u, v) => [CARD.x + u, CARD.y + v];
   const keys = [
-    [T.M1e + 0.1, cardP(250, 420)],
+    [T.M1e + 0.12, cardP(250, 420)],
     [T.SW0 - 0.05, cardP(230, 400)],
     [T.SW0 + 0.22, cardP(340, 390)],
-    [T.TAP1 - 0.08, cardP(190, 645)],
-    [T.TAP1 + 0.25, cardP(200, 620)],
+    [T.TAP1 - 0.08, cardP(190, 598)],  // exact center of red "Be born" button
+    [T.TAP1 + 0.28, cardP(200, 580)],
     [T.SW1 - 0.05, cardP(220, 420)],
     [T.SW1 + 0.22, cardP(330, 410)],
-    [T.PLAY - 0.08, [215, 872]],
-    [T.PLAY + 0.2, [215, 872]],
+    [T.PLAY - 0.08, [210, 872]],       // exact center of "直接去玩"
+    [T.PLAY + 0.18, [210, 872]],
   ];
   const keys2 = [
     [T.X2e + 0.0, cardP(230, 420)],
@@ -793,14 +912,16 @@ function renderApp(t) {
       cx = lerp(a[0], b[0], k); cy = lerp(a[1], b[1], k) - (dragSeg ? 0 : 36 * Math.sin(Math.PI * prog(t, ta, tb)));
     } else if (t > tb) { cx = b[0]; cy = b[1]; }
   }
-  const curVis = t < T.X2 ? prog(t, T.M1e, T.M1e + 0.2) * (1 - prog(t, T.PLAY + 0.08, T.PLAY + 0.2)) : prog(t, T.X2e, T.X2e + 0.15) * (1 - prog(t, T.HX - 0.1, T.HX + 0.1));
+  const curVis = t < T.X2
+    ? prog(t, T.M1e + 0.06, T.M1e + 0.24) * (1 - prog(t, T.PLAY + 0.08, T.PLAY + 0.20))
+    : prog(t, T.X2e, T.X2e + 0.14) * (1 - prog(t, T.HX - 0.10, T.HX + 0.10));
   const downs = [[T.SW0 - 0.05, T.SW0 + 0.24], [T.SW1 - 0.05, T.SW1 + 0.24], [T.SW2, T.SW2 + 0.24], [T.SW3 - 0.05, T.SW3 + 0.24], [T.TAP1 - 0.04, T.TAP1 + 0.08], [T.PLAY - 0.04, T.PLAY + 0.08]];
   const pressed = downs.some(([a, b]) => t >= a && t <= b) ? 1 : 0;
   const cur = $('acur');
   setT(cur, `translate3d(${cx.toFixed(2)}px,${cy.toFixed(2)}px,0) scale(${1 - 0.2 * pressed})`);
   cur.style.background = `rgba(200,255,0,${0.08 + 0.35 * pressed})`;
   setO(cur, curVis);
-  // tap ripple
+
   const taps = [T.TAP1, T.PLAY];
   let rp = 0; for (const a of taps) { const p = prog(t, a - 0.02, a + 0.45); if (p > 0 && p < 1) rp = p; }
   const rip = $('arip'); const rs = 24 + 130 * eOutCubic(rp);

@@ -23,7 +23,7 @@ CLIP_DIR = os.environ.get('CLIP_DIR', '/tmp/vt/clips')
 FRAMES_DIR = os.environ.get('FRAMES_DIR', '/tmp/vt/frames16')
 FPS = 60
 SUB = int(os.environ.get('SUB', '2'))  # temporal sub-frames per output frame (motion blur)
-DUR = 26.3
+DUR = 30.8
 W, H = 1920, 1080
 COMPOSE = 'file://' + os.path.join(ROOT, 'scripts', 'reel', 'compose_16x9.html')
 
@@ -33,9 +33,16 @@ def clips_meta():
     if os.path.isdir(CLIP_DIR):
         for name in sorted(os.listdir(CLIP_DIR)):
             d = os.path.join(CLIP_DIR, name)
+            if not os.path.isdir(d):
+                continue
             n = len([f for f in os.listdir(d) if f.endswith('.jpg')])
             if n > 10:
-                meta[name] = {'dir': 'file://' + d, 'n': n}
+                entry = {'dir': 'file://' + d, 'n': n}
+                mp = os.path.join(d, 'meta.json')
+                if os.path.isfile(mp):
+                    with open(mp) as mf:
+                        entry['meta'] = json.load(mf)
+                meta[name] = entry
     return meta
 
 
@@ -85,7 +92,7 @@ def test(times):
     args = ['ffmpeg', '-y', '-loglevel', 'error']
     for p in paths:
         args += ['-i', p]
-    filt = ''.join(f'[{i}:v]scale={tw}:{th},drawtext=text=\'{times[i]:.2f}\':fontcolor=yellow:fontsize=24:x=8:y=8[v{i}];'
+    filt = ''.join(f'[{i}:v]scale={tw}:{th},drawtext=text=\'{times[i]:.2f}s\':fontcolor=yellow:fontsize=24:x=8:y=8:box=1:boxcolor=black@0.55[v{i}];'
                    for i in range(len(paths)))
     pad = cols * rows - len(paths)
     for j in range(pad):
@@ -105,42 +112,43 @@ def load_audio_module():
     return mod
 
 
-# Timeline mirrors T in compose_16x9.html
+# Timeline mirrors T in compose_16x9.html (v8)
 SFX = [
-    (0.02, 'impact', 0.6),                      # cold open on the plane
-    (1.0, 'impact', 0.75),                      # "无需下载"
+    (0.02, 'impact', 0.6),                       # cold open on 32KB Fighter
+    (1.00, 'impact', 0.75),                      # "无需下载"
     (1.38, 'tick', 0.35),
-    (3.3, 'whoosh', 0.5),                       # new tab
-    *[(3.42 + k * 0.06, 'tick', 0.12) for k in range(5)],   # typing the URL
-    (3.95, 'chime', 0.5),                       # WenWare loaded
-    (4.15, 'impact', 0.55),                     # "这居然只是个网页？"
-    (5.7, 'whoosh', 0.6),                       # browser -> phone
-    (6.55, 'chime', 0.45),
-    (7.37, 'whoosh', 0.5),                      # like card 0
-    (7.75, 'tap', 0.6),                         # "Be born"
-    *[(x, 'tick', 0.2) for x in (7.95, 8.1, 8.25, 8.42, 8.6)],   # birthplace roulette
-    (8.78, 'chime', 0.5),
-    (9.07, 'whoosh', 0.5),                      # like card 1
-    (9.5, 'riser', 0.7),                        # into the game
-    (9.68, 'tap', 0.6),                         # 直接去玩
-    (10.55, 'impact', 0.95),                    # full-screen game = drop
-    (11.75, 'tick', 0.4),                       # cockpit view
-    (13.6, 'whoosh', 0.55),                     # back to the phone
-    (14.67, 'whoosh', 0.5),                     # like card 2
-    (15.22, 'whoosh', 0.5),                     # skip card 3
-    (15.55, 'whoosh', 0.6),                     # helix
-    (19.3, 'whoosh', 0.55),                     # trending
-    (21.15, 'tap', 0.5),                        # tab tap
-    (22.5, 'whoosh', 0.5),
-    (22.8, 'chime', 0.55),                      # logo
-    (24.1, 'tick', 0.35),                       # CTA
+    (4.20, 'whoosh', 0.6),                       # browser -> phone (plane into Card 0)
+    (5.20, 'chime', 0.45),                       # landed in PlayDeck
+    (6.17, 'whoosh', 0.5),                       # swipe Card 0 (Plane) right
+    (6.80, 'tap', 0.6),                          # tap "Be born" on 1 in 8 Billion
+    *[(x, 'tick', 0.2) for x in (7.00, 7.15, 7.30, 7.45, 7.62)],  # country roulette
+    (7.82, 'chime', 0.55),                       # birth certificate lands
+    (8.87, 'whoosh', 0.5),                       # swipe Card 1 right -> WenWare
+    (9.35, 'riser', 0.7),                        # rising into full-screen WenWare
+    (9.50, 'tap', 0.6),                          # tap "直接去玩"
+    (10.50, 'impact', 0.9),                      # full-screen WenWare = musical drop (beat 21)
+    *[(11.45 + k * 0.14, 'tick', 0.16) for k in range(6)],        # dragging When? timeline
+    (12.55, 'whoosh', 0.5),                      # expand world map
+    (13.02, 'tap', 0.6),                         # drop location pin on map
+    (13.38, 'tap', 0.65),                        # tap Submit
+    (14.55, 'chime', 0.6),                       # score & answer reveal chime
+    (16.25, 'chime', 0.45),                      # historical event card unfurled
+    (17.90, 'whoosh', 0.55),                     # collapse back to phone
+    (19.27, 'whoosh', 0.5),                      # swipe Card 2 (WenWare) right
+    (19.92, 'whoosh', 0.5),                      # swipe Card 3 (BigTech) left
+    (20.30, 'whoosh', 0.6),                      # 3D helix
+    (23.75, 'whoosh', 0.55),                     # trending panel
+    (25.60, 'tap', 0.5),                         # tap "月" tab
+    (27.00, 'whoosh', 0.5),                      # outro ring (beat 54)
+    (27.30, 'chime', 0.55),                      # PlayDeck logo
+    (28.60, 'tick', 0.35),                       # CTA pill
 ]
 
 
 def encode():
     wav = '/tmp/vt/promo16.wav'
-    # 120 BPM grid: drop on beat 21 (10.5s, full-screen game), outro calm from beat 45 (22.5s), lead hook over the flight
-    load_audio_module().build_soundtrack_wav(wav, total_sec=DUR, sfx_events=SFX, drop_beat=21, outro_beat=45, lead_beat=22)
+    # 120 BPM grid: drop on beat 21 (10.5s, full-screen WenWare), outro calm from beat 54 (27.0s)
+    load_audio_module().build_soundtrack_wav(wav, total_sec=DUR, sfx_events=SFX, drop_beat=21, outro_beat=54, lead_beat=22)
     out = os.path.join(ART, os.environ.get('OUT_NAME', 'PlayDeck_Promo_16x9.mp4'))
     vf = 'format=yuv420p' if SUB == 1 else f"tmix=frames={SUB},select='not(mod(n+1\\,{SUB}))',setpts=N/({FPS}*TB),format=yuv420p"
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS * SUB), '-i', f'{FRAMES_DIR}/f_%05d.jpg',
@@ -171,7 +179,14 @@ def full(workers):
 if __name__ == '__main__':
     mode = sys.argv[1] if len(sys.argv) > 1 else 'test'
     if mode == 'test':
-        test([float(x) for x in sys.argv[2:]] or [0.2, 1.6, 3.5, 4.6, 6.0, 6.9, 7.4, 8.3, 9.68, 10.1, 11.2, 12.5, 13.95, 15.2, 17.5, 21.3, 23.0, 25.5])
+        test([float(x) for x in sys.argv[2:]] or [
+            0.6, 2.2, 4.55, 4.95,
+            5.15, 5.45, 6.15, 6.82,
+            7.40, 8.15, 9.25, 9.75,
+            10.75, 11.85, 12.75, 13.10,
+            13.45, 15.80, 17.60, 18.45,
+            20.5, 24.75, 27.2, 29.0,
+        ])
     elif mode == 'encode':
         encode()
     else:

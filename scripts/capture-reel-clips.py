@@ -163,3 +163,128 @@ if want('wenware'):
 
     capture_clip('https://wen-ware.com/play/', f'{OUT}/wenware', frames=int(os.environ.get('WN', 240)), size=(WW_W, WW_H),
                  setup=ww_setup, pointer=ww_pointer, pre_frames=0, warmup_ms=8000, quality=90)
+
+# ---------- 8. WenWare interactive play demo (pan -> timeline -> map -> pin -> submit -> result) ----------
+if want('wenware_play'):
+    import json as _json
+    from vt_capture import VT_INIT
+    from playwright.sync_api import sync_playwright
+
+    WP_W, WP_H = int(os.environ.get('WPW', 1920)), int(os.environ.get('WPH', 968))
+    WP_N = int(os.environ.get('WPN', 430))
+    WP_DIR = f"{OUT}/{os.environ.get('WPDIR', 'wenware_play')}"
+    os.makedirs(WP_DIR, exist_ok=True)
+    fps = 60
+    dt = 1000.0 / fps
+
+    def ease_in_out(p):
+        p = max(0.0, min(1.0, p))
+        return 3 * p * p - 2 * p * p * p
+
+    with sync_playwright() as p:
+        b = p.chromium.launch(headless=True, args=[
+            '--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle',
+            '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'
+        ])
+        pg = b.new_page(viewport={'width': WP_W, 'height': WP_H})
+        pg.add_init_script(VT_INIT)
+        pg.goto('https://wen-ware.com/play/', wait_until='load', timeout=60000)
+        pg.wait_for_timeout(4000)
+        pg.evaluate("() => [...document.querySelectorAll('button, a, div[role=button]')].find(e => /start game/i.test(e.textContent||'')).click()")
+        # Wait until 360 scene loaded & timer visible
+        pg.wait_for_function("""() => {
+          const txt = document.body.innerText;
+          return /0:[2345]\\d/.test(txt) && !document.querySelector('.loading-overlay:not(.hidden)');
+        }""", timeout=45000)
+        pg.wait_for_timeout(1500)
+
+        # Pre-warm expanded world map tiles into Chromium cache so expand has zero white squares
+        pg.evaluate("() => document.querySelector('.map-expand-button')?.click()")
+        pg.wait_for_timeout(3500)
+        mrect_exp = pg.evaluate("() => { const r = document.querySelector('.map-dock').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }")
+        pg.evaluate("() => document.querySelector('.map-expand-button')?.click()")
+        pg.wait_for_timeout(800)
+
+        # Measure exact UI coordinates for synced cursor animation
+        ui = pg.evaluate("""() => {
+          const box = sel => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
+          return {
+            timeline: box('#timeline-canvas'),
+            expand: box('.map-expand-button'),
+            action: box('.guess-action-overlay'),
+          };
+        }""")
+        tl = ui['timeline'] or [566, WP_H - 86, 788, 62]
+        exb = ui['expand'] or [WP_W - 59, WP_H - 253, 28, 28]
+        act = ui['action'] or [WP_W - 176, WP_H - 86, 152, 62]
+
+        tl_y = tl[1] + tl[3] * 0.5
+        tl_x0 = tl[0] + tl[2] * 0.85
+        tl_x1 = tl[0] - 160  # drag smoothly left across timeline to advance year visibly
+        ex_x, ex_y = exb[0] + exb[2] * 0.5, exb[1] + exb[3] * 0.5
+        pin_x = mrect_exp[0] + mrect_exp[2] * 0.525  # Europe / Mediterranean
+        pin_y = mrect_exp[1] + mrect_exp[3] * 0.22
+        sub_x, sub_y = act[0] + act[2] * 0.5, act[1] + act[3] * 0.5
+
+        pan_x0, pan_x1, pan_y = WP_W * 0.60, WP_W * 0.32, WP_H * 0.44
+
+        meta = {
+            'w': WP_W, 'h': WP_H, 'fps': fps, 'n': WP_N,
+            'pan': {'f0': 0, 'f1': 78, 'x0': pan_x0, 'x1': pan_x1, 'y': pan_y},
+            'timeline': {'f0': 88, 'f1': 142, 'x0': tl_x0, 'x1': tl_x1, 'y': tl_y},
+            'expand': {'f': 156, 'x': ex_x, 'y': ex_y},
+            'pin': {'f': 184, 'x': pin_x, 'y': pin_y},
+            'submit': {'f': 206, 'x': sub_x, 'y': sub_y},
+        }
+        with open(os.path.join(WP_DIR, 'meta.json'), 'w') as mf:
+            _json.dump(meta, mf, indent=2)
+        print('wenware_play meta:', meta, flush=True)
+
+        pg.evaluate('window.__vtEnable()')
+        pg.mouse.move(pan_x0, pan_y)
+        pg.mouse.down()
+
+        import time as _time
+        t0 = _time.time()
+        for i in range(WP_N):
+            # 1. Smooth 360 scene pan (frames 0..78)
+            if 0 <= i <= 78:
+                k = ease_in_out(i / 78.0)
+                pg.mouse.move(pan_x0 + (pan_x1 - pan_x0) * k, pan_y + math.sin(k * math.pi) * -12)
+                if i == 78:
+                    pg.mouse.up()
+            # 2. Drag timeline to guess year (frames 88..142)
+            elif i == 88:
+                pg.mouse.move(tl_x0, tl_y)
+                pg.mouse.down()
+            elif 88 < i <= 142:
+                k = ease_in_out((i - 88) / 54.0)
+                pg.mouse.move(tl_x0 + (tl_x1 - tl_x0) * k, tl_y)
+                if i == 142:
+                    pg.mouse.up()
+                    yr = pg.evaluate("() => document.getElementById('timeline-year-label')?.textContent?.trim()")
+                    print('wenware_play guessed year:', yr, flush=True)
+            # 3. Expand world map (frame 156)
+            elif i == 156:
+                pg.evaluate("() => document.querySelector('.map-expand-button')?.click()")
+                pg.wait_for_timeout(450)
+                pg.evaluate(f'window.__vtStep({dt})')
+            # 4. Drop pin on map (frame 184)
+            elif i == 184:
+                pg.mouse.click(pin_x, pin_y)
+                pg.wait_for_timeout(200)
+            # 5. Click Submit (frame 206) — step 3 frames + settle so MapLibre paints full height with zero white bar
+            elif i == 206:
+                pg.evaluate("() => document.getElementById('submit-guess')?.click()")
+                pg.wait_for_timeout(450)
+                for _ in range(3):
+                    pg.evaluate(f'window.__vtStep({dt})')
+                pg.wait_for_timeout(250)
+
+            pg.evaluate(f'window.__vtStep({dt})')
+            pg.screenshot(path=os.path.join(WP_DIR, f'f_{i:05d}.jpg'), type='jpeg', quality=90)
+            if i % 60 == 0:
+                print(f'wenware_play frame {i}/{WP_N} ({(_time.time()-t0)/max(1,i+1)*1000:.0f} ms/f)', flush=True)
+        print(f'captured {WP_N} wenware_play frames in {_time.time()-t0:.1f}s', flush=True)
+        b.close()
+
