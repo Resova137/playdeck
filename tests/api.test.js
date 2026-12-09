@@ -187,6 +187,62 @@ describe('PlayDeck Full-Stack API (Security Auth + Safety Screening + Monetizati
     const catPage = await fetch(`${baseUrl}/category/racing`);
     assert.equal(catPage.status, 200);
     assert.ok((await catPage.text()).includes('"@type":"ItemList"'));
+
+    // AI search index (/llms.txt) and compliance pages (/about, /privacy, /contact)
+    assert.ok(xml.includes('/about'));
+    assert.ok(xml.includes('/privacy'));
+    assert.ok(xml.includes('/contact'));
+
+    const llms = await fetch(`${baseUrl}/llms.txt`);
+    assert.equal(llms.status, 200);
+    const llmsTxt = await llms.text();
+    assert.ok(llmsTxt.includes('# PlayDeck'));
+    assert.ok(llmsTxt.includes('zero-download'));
+    assert.ok(llmsTxt.includes('/play/'));
+    assert.ok(llmsTxt.includes('/about'));
+
+    for (const [route, expected] of [
+      ['/about', 'About PlayDeck'],
+      ['/privacy', 'Privacy Policy'],
+      ['/contact', 'Contact, Creator Requests']
+    ]) {
+      const page = await fetch(`${baseUrl}${route}`);
+      assert.equal(page.status, 200);
+      const pageHtml = await page.text();
+      assert.ok(pageHtml.includes(expected));
+      assert.ok(pageHtml.includes(`rel="canonical"`));
+    }
+  });
+
+  it('injects validated GA4 / Cloudflare Web Analytics tags and CSP allowlists only when env vars are set', async () => {
+    const prevGa4 = process.env.GA4_MEASUREMENT_ID;
+    const prevCf = process.env.CF_WEB_ANALYTICS_TOKEN;
+    try {
+      process.env.GA4_MEASUREMENT_ID = 'G-TEST123456';
+      process.env.CF_WEB_ANALYTICS_TOKEN = 'cf_token_demo_123456';
+      const home = await fetch(`${baseUrl}/`);
+      const html = await home.text();
+      const csp = home.headers.get('content-security-policy') || '';
+      assert.ok(html.includes('googletagmanager.com/gtag/js?id=G-TEST123456'));
+      assert.ok(html.includes('static.cloudflareinsights.com/beacon.min.js'));
+      assert.ok(csp.includes('https://www.googletagmanager.com'));
+      assert.ok(csp.includes('https://www.google-analytics.com'));
+      assert.ok(csp.includes('https://static.cloudflareinsights.com'));
+      assert.ok(csp.includes('https://cloudflareinsights.com'));
+
+      // Malformed/unsafe env values must be ignored completely
+      process.env.GA4_MEASUREMENT_ID = 'G-BAD"><script>';
+      process.env.CF_WEB_ANALYTICS_TOKEN = 'bad token!';
+      const safeHome = await fetch(`${baseUrl}/`);
+      const safeHtml = await safeHome.text();
+      assert.ok(!safeHtml.includes('googletagmanager.com'));
+      assert.ok(!safeHtml.includes('cloudflareinsights.com'));
+    } finally {
+      if (prevGa4 === undefined) delete process.env.GA4_MEASUREMENT_ID;
+      else process.env.GA4_MEASUREMENT_ID = prevGa4;
+      if (prevCf === undefined) delete process.env.CF_WEB_ANALYTICS_TOKEN;
+      else process.env.CF_WEB_ANALYTICS_TOKEN = prevCf;
+    }
   });
 
   it('enforces HTTP security headers, blocks unsafe submissions & spam reviews, and records sponsor inquiries + UTM analytics', async () => {

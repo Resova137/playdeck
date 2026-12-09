@@ -6,3 +6,6 @@ node_modules/
 data/*.db-shm
 data/*.db-wal
 __pycache__/
+marketing/
+*.mp4
+

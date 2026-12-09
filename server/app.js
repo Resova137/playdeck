@@ -19,11 +19,17 @@ import { probeSiteUrl, validateExternalUrl } from './ingestor.js';
 import { FREE_SOURCES, runAutoCrawl, runHealthPatrol } from './crawler.js';
 import {
   getBaseUrl,
+  getAnalyticsCspSources,
+  renderAnalyticsTags,
   renderRobotsTxt,
   renderSitemapXml,
+  renderLlmsTxt,
   renderFeaturedBadgeSvg,
   renderSiteSeoPage,
-  renderCategorySeoPage
+  renderCategorySeoPage,
+  renderAboutPage,
+  renderPrivacyPage,
+  renderContactPage
 } from './seo.js';
 import {
   sanitizeText,
@@ -90,6 +96,9 @@ export function createApp({ dbPath, adminPassword, skipNetworkScreening = false 
 
   // Defense-in-depth HTTP security headers
   app.use((req, res, next) => {
+    const analyticsCsp = getAnalyticsCspSources();
+    const scriptSrc = ["'self'", "'unsafe-inline'", ...analyticsCsp.scriptSrc].join(' ');
+    const connectSrc = ["'self'", ...analyticsCsp.connectSrc].join(' ');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -98,11 +107,12 @@ export function createApp({ dbPath, adminPassword, skipNetworkScreening = false 
       'Content-Security-Policy',
       [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline'",
+        `script-src ${scriptSrc}`,
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com data:",
         "img-src 'self' https: data: blob:",
         "media-src 'self' https: blob:",
+        `connect-src ${connectSrc}`,
         "frame-src https:",
         "object-src 'none'",
         "base-uri 'self'",
@@ -173,12 +183,14 @@ export function createApp({ dbPath, adminPassword, skipNetworkScreening = false 
     let html = fs.readFileSync(indexHtmlPath, 'utf8');
     const baseUrl = getBaseUrl(req);
     const verifyCode = String(process.env.GOOGLE_SITE_VERIFICATION || '').trim();
+    const analyticsTags = renderAnalyticsTags();
     const extraHead = [
       `<link rel="canonical" href="${baseUrl}/" />`,
       `<meta property="og:url" content="${baseUrl}/" />`,
       `<meta property="og:image" content="${baseUrl}/images/og-cover.jpg" />`,
       `<meta name="twitter:image" content="${baseUrl}/images/og-cover.jpg" />`,
-      verifyCode ? `<meta name="google-site-verification" content="${verifyCode.replace(/"/g, '&quot;')}" />` : ''
+      verifyCode ? `<meta name="google-site-verification" content="${verifyCode.replace(/"/g, '&quot;')}" />` : '',
+      analyticsTags
     ]
       .filter(Boolean)
       .join('\n  ');
@@ -213,6 +225,37 @@ export function createApp({ dbPath, adminPassword, skipNetworkScreening = false 
       .prepare(`SELECT id, slug, created_at, updated_at FROM sites WHERE status = 'published' ORDER BY score_week DESC`)
       .all();
     res.type('application/xml').send(renderSitemapXml(getBaseUrl(req), published, CATEGORIES));
+  });
+
+  app.get('/llms.txt', (req, res) => {
+    const published = db
+      .prepare(`SELECT * FROM sites WHERE status = 'published' ORDER BY score_week DESC`)
+      .all()
+      .map(hydrateSiteRow);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('text/plain; charset=utf-8').send(renderLlmsTxt(getBaseUrl(req), published, CATEGORIES));
+  });
+
+  app.get('/about', (req, res) => {
+    const row = db.prepare(`SELECT COUNT(*) AS cnt FROM sites WHERE status = 'published'`).get();
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('html').send(
+      renderAboutPage({
+        baseUrl: getBaseUrl(req),
+        publishedCount: Number(row?.cnt || 0),
+        categoryCount: CATEGORIES.filter((c) => c.id !== 'all').length
+      })
+    );
+  });
+
+  app.get('/privacy', (req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('html').send(renderPrivacyPage({ baseUrl: getBaseUrl(req) }));
+  });
+
+  app.get('/contact', (req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('html').send(renderContactPage({ baseUrl: getBaseUrl(req) }));
   });
 
   app.get('/badge.svg', (req, res) => {
@@ -428,7 +471,15 @@ export function createApp({ dbPath, adminPassword, skipNetworkScreening = false 
     const company = sanitizeText(body.company, 80);
     const contactEmail = sanitizeText(body.contact_email, 120);
     const notes = sanitizeText(body.notes, 400);
-    const validPackages = new Set(['featured_week', 'native_month', 'reels_month', 'launch_review', 'custom']);
+    const validPackages = new Set([
+      'featured_week',
+      'native_month',
+      'reels_month',
+      'launch_review',
+      'general_contact',
+      'creator_request',
+      'custom'
+    ]);
     const packageId = validPackages.has(body.package_id) ? body.package_id : 'featured_week';
 
     if (company.length < 2) {

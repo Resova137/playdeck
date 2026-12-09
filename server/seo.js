@@ -1,9 +1,14 @@
 /**
  * Server-side SEO engine for PlayDeck:
- * - Dynamic /robots.txt and /sitemap.xml
+ * - Dynamic /robots.txt, /sitemap.xml, and /llms.txt (AI search engine index)
  * - Programmatic SEO landing pages (/play/:slug and /category/:id) with JSON-LD VideoGame & ItemList schema
+ * - Compliance & info pages (/about, /privacy, /contact) for AdSense & search trust
+ * - Optional env-driven free analytics (GA4_MEASUREMENT_ID / CF_WEB_ANALYTICS_TOKEN)
  * - Embeddable "Featured on PlayDeck" SVG backlink badge (/badge.svg)
  */
+
+const GA4_ID_RE = /^G-[A-Z0-9]{4,20}$/i;
+const CF_TOKEN_RE = /^[a-zA-Z0-9_-]{8,128}$/;
 
 function escHtml(str) {
   return String(str ?? '')
@@ -12,6 +17,51 @@ function escHtml(str) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
+}
+
+export function getAnalyticsConfig() {
+  const rawGa4 = String(process.env.GA4_MEASUREMENT_ID || '').trim();
+  const rawCf = String(process.env.CF_WEB_ANALYTICS_TOKEN || '').trim();
+  return {
+    ga4Id: GA4_ID_RE.test(rawGa4) ? rawGa4.toUpperCase() : '',
+    cfToken: CF_TOKEN_RE.test(rawCf) ? rawCf : ''
+  };
+}
+
+export function getAnalyticsCspSources() {
+  const { ga4Id, cfToken } = getAnalyticsConfig();
+  const scriptSrc = [];
+  const connectSrc = [];
+  if (ga4Id) {
+    scriptSrc.push('https://www.googletagmanager.com');
+    connectSrc.push(
+      'https://www.google-analytics.com',
+      'https://*.google-analytics.com',
+      'https://*.analytics.google.com'
+    );
+  }
+  if (cfToken) {
+    scriptSrc.push('https://static.cloudflareinsights.com');
+    connectSrc.push('https://cloudflareinsights.com');
+  }
+  return { scriptSrc, connectSrc };
+}
+
+export function renderAnalyticsTags() {
+  const { ga4Id, cfToken } = getAnalyticsConfig();
+  const tags = [];
+  if (ga4Id) {
+    tags.push(
+      `<script async src="https://www.googletagmanager.com/gtag/js?id=${escHtml(ga4Id)}"></script>`,
+      `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${escHtml(ga4Id)}');</script>`
+    );
+  }
+  if (cfToken) {
+    tags.push(
+      `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${escHtml(cfToken)}"}'></script>`
+    );
+  }
+  return tags.join('\n  ');
 }
 
 export function getBaseUrl(req) {
@@ -28,6 +78,10 @@ export function renderRobotsTxt(baseUrl) {
     'Allow: /',
     'Allow: /play/',
     'Allow: /category/',
+    'Allow: /about',
+    'Allow: /privacy',
+    'Allow: /contact',
+    'Allow: /llms.txt',
     'Disallow: /api/',
     'Disallow: /admin',
     '',
@@ -39,7 +93,10 @@ export function renderRobotsTxt(baseUrl) {
 export function renderSitemapXml(baseUrl, sites, categories) {
   const today = new Date().toISOString().slice(0, 10);
   const urls = [
-    { loc: `${baseUrl}/`, lastmod: today, changefreq: 'daily', priority: '1.0' }
+    { loc: `${baseUrl}/`, lastmod: today, changefreq: 'daily', priority: '1.0' },
+    { loc: `${baseUrl}/about`, lastmod: today, changefreq: 'monthly', priority: '0.5' },
+    { loc: `${baseUrl}/privacy`, lastmod: today, changefreq: 'monthly', priority: '0.4' },
+    { loc: `${baseUrl}/contact`, lastmod: today, changefreq: 'monthly', priority: '0.5' }
   ];
 
   for (const cat of categories) {
@@ -104,6 +161,7 @@ export function renderSiteSeoPage({ baseUrl, site, similar = [], category }) {
   const verifyTag = process.env.GOOGLE_SITE_VERIFICATION
     ? `<meta name="google-site-verification" content="${escHtml(process.env.GOOGLE_SITE_VERIFICATION)}" />`
     : '';
+  const analyticsTags = renderAnalyticsTags();
 
   const playHref = (() => {
     try {
@@ -150,6 +208,7 @@ export function renderSiteSeoPage({ baseUrl, site, similar = [], category }) {
   <meta name="description" content="${escHtml(descEn.slice(0, 158))}" />
   <link rel="canonical" href="${escHtml(pageUrl)}" />
   ${verifyTag}
+  ${analyticsTags}
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="PlayDeck" />
   <meta property="og:title" content="${escHtml(titleEn)} — Play Free in Browser | PlayDeck" />
@@ -269,6 +328,17 @@ export function renderSiteSeoPage({ baseUrl, site, similar = [], category }) {
       </div>
       <input class="badge-code" readonly value="${escHtml(badgeEmbed)}" onclick="this.select()" aria-label="Badge HTML embed code" />
     </section>
+
+    <footer style="margin-top:40px;padding-top:20px;border-top:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:.84rem;color:#8c96a6;">
+      <span>PlayDeck · Zero-download browser games &amp; interactive 3D worlds</span>
+      <span style="display:flex;gap:14px;flex-wrap:wrap;">
+        <a href="/about">About</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/contact">Contact</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="/sitemap.xml">Sitemap</a>
+      </span>
+    </footer>
   </main>
 </body>
 </html>`;
@@ -279,6 +349,7 @@ export function renderCategorySeoPage({ baseUrl, category, sites }) {
   const verifyTag = process.env.GOOGLE_SITE_VERIFICATION
     ? `<meta name="google-site-verification" content="${escHtml(process.env.GOOGLE_SITE_VERIFICATION)}" />`
     : '';
+  const analyticsTags = renderAnalyticsTags();
   const ldJson = {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
@@ -302,6 +373,7 @@ export function renderCategorySeoPage({ baseUrl, category, sites }) {
   <meta name="description" content="${escHtml(category.desc_en || category.desc)} — Play ${sites.length}+ instant browser 3D games and interactive web worlds with zero download on PlayDeck." />
   <link rel="canonical" href="${escHtml(pageUrl)}" />
   ${verifyTag}
+  ${analyticsTags}
   <meta property="og:title" content="Best Free ${escHtml(category.name_en)} Browser 3D Worlds | PlayDeck" />
   <meta property="og:description" content="${escHtml(category.desc_en || category.desc)}" />
   <meta property="og:image" content="${escHtml(`${baseUrl}/images/og-cover.jpg`)}" />
@@ -347,7 +419,359 @@ export function renderCategorySeoPage({ baseUrl, category, sites }) {
         )
         .join('')}
     </div>
+    <footer style="margin-top:42px;padding-top:20px;border-top:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:.84rem;color:#8c96a6;">
+      <span>PlayDeck · Zero-download browser games &amp; interactive 3D worlds</span>
+      <span style="display:flex;gap:14px;flex-wrap:wrap;">
+        <a href="/about">About</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/contact">Contact</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="/sitemap.xml">Sitemap</a>
+      </span>
+    </footer>
   </main>
 </body>
 </html>`;
+}
+
+export function renderLlmsTxt(baseUrl, sites = [], categories = []) {
+  const catLines = categories
+    .filter((c) => c.id !== 'all')
+    .map((c) => `- [${c.name_en || c.name}](${baseUrl}/category/${encodeURIComponent(c.id)}): ${c.desc_en || c.desc || ''}`);
+
+  const topSites = sites.slice(0, 40).map((s) => {
+    const title = s.title_en || s.title;
+    const creator = s.creator ? ` by ${s.creator}` : '';
+    const tech = s.tech_stack?.[0] ? ` (${s.tech_stack[0]})` : '';
+    const summary = String(s.subtitle_en || s.description_en || s.subtitle || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 140);
+    return `- [${title}](${baseUrl}/play/${encodeURIComponent(s.slug || s.id)})${creator}${tech}: ${summary}`;
+  });
+
+  return [
+    '# PlayDeck',
+    '',
+    '> PlayDeck is a curated, swipeable discovery feed for zero-download browser games and interactive Three.js, WebGL, WebGPU, and AI web worlds — every listing uses real gameplay previews and launches straight in your browser.',
+    '',
+    '## Core Pages',
+    `- [Home — Swipe & Discover Playable Browser Games](${baseUrl}/): Tinder-style discovery deck, trending charts (week/month/year), and filterable catalog updated every 6 hours.`,
+    `- [About PlayDeck](${baseUrl}/about): Editorial standards, 100% real gameplay policy, and how automated curation works.`,
+    `- [Privacy Policy](${baseUrl}/privacy): Local-first session handling, analytics, cookies, and external game links.`,
+    `- [Contact & Submissions](${baseUrl}/contact): Submit a zero-download browser game, update creator credits, or inquire about featured placements.`,
+    `- [XML Sitemap](${baseUrl}/sitemap.xml): Full index of PlayDeck pages and playable game landing pages.`,
+    '',
+    '## Categories',
+    ...catLines,
+    '',
+    `## Featured Zero-Download Browser Games (${sites.length} published)`,
+    ...topSites,
+    ''
+  ].join('\n');
+}
+
+function renderStaticInfoPage({ baseUrl, path, title, description, activeNav, contentHtml }) {
+  const pageUrl = `${baseUrl}${path}`;
+  const verifyTag = process.env.GOOGLE_SITE_VERIFICATION
+    ? `<meta name="google-site-verification" content="${escHtml(process.env.GOOGLE_SITE_VERIFICATION)}" />`
+    : '';
+  const analyticsTags = renderAnalyticsTags();
+  const navLink = (href, label, id) =>
+    `<a href="${href}" class="nav-link${activeNav === id ? ' is-active' : ''}">${label}</a>`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escHtml(title)} | PlayDeck</title>
+  <meta name="description" content="${escHtml(description)}" />
+  <link rel="canonical" href="${escHtml(pageUrl)}" />
+  ${verifyTag}
+  ${analyticsTags}
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="PlayDeck" />
+  <meta property="og:title" content="${escHtml(title)} | PlayDeck" />
+  <meta property="og:description" content="${escHtml(description)}" />
+  <meta property="og:url" content="${escHtml(pageUrl)}" />
+  <meta property="og:image" content="${escHtml(`${baseUrl}/images/og-cover.jpg`)}" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Plus Jakarta Sans', 'Noto Sans SC', system-ui, -apple-system, sans-serif; background: #0d0f12; color: #f3f5f8; line-height: 1.68; }
+    a { color: #c8ff00; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .nav { position: sticky; top: 0; z-index: 10; background: rgba(13,15,18,.88); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(255,255,255,.08); padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; color: #f3f5f8; }
+    .brand:hover { text-decoration: none; }
+    .brand-dot { width: 26px; height: 26px; border-radius: 7px; background: #c8ff00; color: #0b0d0f; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; }
+    .nav-links { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: .9rem; }
+    .nav-link { color: #b7c0ce; font-weight: 600; }
+    .nav-link:hover, .nav-link.is-active { color: #c8ff00; text-decoration: none; }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 36px 20px 72px; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: rgba(200,255,0,.1); border: 1px solid rgba(200,255,0,.28); color: #c8ff00; font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 14px; }
+    h1 { margin: 0 0 10px; font-size: clamp(1.7rem, 3.2vw, 2.3rem); line-height: 1.18; letter-spacing: -.02em; }
+    .lead { color: #b7c0ce; font-size: 1rem; margin: 0 0 28px; }
+    .panel { background: linear-gradient(160deg, rgba(28,33,42,.74), rgba(17,20,26,.9)); border: 1px solid rgba(255,255,255,.11); border-radius: 20px; padding: 24px; margin-bottom: 18px; }
+    .panel h2 { margin: 0 0 10px; font-size: 1.14rem; color: #f3f5f8; }
+    .panel p { margin: 0 0 12px; color: #c3cbd8; font-size: .95rem; }
+    .panel p:last-child { margin-bottom: 0; }
+    .panel ul { margin: 8px 0 0; padding-left: 20px; color: #c3cbd8; font-size: .94rem; }
+    .panel li { margin-bottom: 7px; }
+    .stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 20px 0 24px; }
+    .stat-card { background: rgba(17,20,26,.85); border: 1px solid rgba(255,255,255,.1); border-radius: 16px; padding: 16px; }
+    .stat-card strong { display: block; font-size: 1.45rem; color: #c8ff00; line-height: 1.2; }
+    .stat-card span { font-size: .82rem; color: #9aa3b2; }
+    .btn-lime { display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; border-radius: 999px; background: #c8ff00; color: #0b0d0f; font-weight: 800; font-size: .93rem; border: none; cursor: pointer; }
+    .btn-lime:hover { background: #d7ff42; text-decoration: none; }
+    .btn-chrome { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 999px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16); color: #f3f5f8; font-weight: 600; font-size: .9rem; }
+    .btn-chrome:hover { border-color: rgba(200,255,0,.45); text-decoration: none; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; font-size: .86rem; color: #cfd6e1; font-weight: 600; }
+    .input, .select, .textarea { width: 100%; padding: 11px 13px; border-radius: 12px; background: #0a0c0f; border: 1px solid rgba(255,255,255,.14); color: #f3f5f8; font: inherit; font-weight: 400; }
+    .textarea { min-height: 108px; resize: vertical; }
+    .input:focus, .select:focus, .textarea:focus { outline: none; border-color: #c8ff00; }
+    .form-status { font-size: .86rem; color: #c8ff00; min-height: 1.2em; }
+    .foot { margin-top: 40px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.08); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .84rem; color: #8c96a6; }
+    .foot a { color: #9aa3b2; }
+    .foot a:hover { color: #c8ff00; }
+    @media (max-width: 680px) { .stat-grid, .form-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="/"><span class="brand-dot">▶</span><span>PlayDeck</span></a>
+    <nav class="nav-links" aria-label="Site navigation">
+      ${navLink('/', 'Discover', 'home')}
+      ${navLink('/about', 'About', 'about')}
+      ${navLink('/privacy', 'Privacy', 'privacy')}
+      ${navLink('/contact', 'Contact', 'contact')}
+    </nav>
+  </header>
+  <main class="wrap">
+    ${contentHtml}
+    <footer class="foot">
+      <span>PlayDeck · Play directly in your browser, zero downloads</span>
+      <span style="display:flex;gap:14px;flex-wrap:wrap;">
+        <a href="/">Discover</a>
+        <a href="/about">About</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/contact">Contact</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="/sitemap.xml">Sitemap</a>
+      </span>
+    </footer>
+  </main>
+</body>
+</html>`;
+}
+
+export function renderAboutPage({ baseUrl, publishedCount = 0, categoryCount = 0 }) {
+  return renderStaticInfoPage({
+    baseUrl,
+    path: '/about',
+    title: 'About PlayDeck — Zero-Download Browser Game Discovery',
+    description:
+      'PlayDeck curates instant, zero-download Three.js, WebGL, WebGPU, and AI browser games with 100% real gameplay previews.',
+    activeNav: 'about',
+    contentHtml: `
+    <span class="eyebrow">About PlayDeck</span>
+    <h1>Discover playable web worlds with zero downloads.</h1>
+    <p class="lead">
+      PlayDeck is a fast, swipe-first discovery feed for browser games and interactive Three.js, WebGL, WebGPU, and AI web experiences.
+      Open a card, jump straight into the game in your browser — no installers, no sign-up walls, no filler.
+    </p>
+
+    <div class="stat-grid">
+      <div class="stat-card"><strong>${escHtml(publishedCount)}+</strong><span>Curated playable web games</span></div>
+      <div class="stat-card"><strong>${escHtml(categoryCount)}</strong><span>Playable categories</span></div>
+      <div class="stat-card"><strong>Every 6h</strong><span>Automated fresh-game discovery</span></div>
+    </div>
+
+    <section class="panel">
+      <h2>Our Curation &amp; Gameplay Standards</h2>
+      <ul>
+        <li><strong>Zero downloads, instant play:</strong> Every featured title runs straight in a modern desktop or mobile browser. Executable installers and URL shorteners are automatically rejected.</li>
+        <li><strong>100% real gameplay captures:</strong> Every cover preview and promo clip on PlayDeck is captured from actual live gameplay — never AI-generated fake box art.</li>
+        <li><strong>Clear creator attribution:</strong> We link directly to original creators and playable web builds — including indie standouts such as <em>32KB Fighter (UI8 Forge)</em>, <em>WenWare</em>, and <em>1 in 8 Billion</em>.</li>
+        <li><strong>Safety-screened community submissions:</strong> Visitors and indie makers can submit browser games anytime; every submission passes HTTPS, live availability, and content-policy checks before entering our owner review queue.</li>
+      </ul>
+    </section>
+
+    <section class="panel">
+      <h2>For Indie Game Creators</h2>
+      <p>
+        Built a playable Three.js, WebGL, or AI browser game? Submit it directly from the PlayDeck homepage, or reach out via our
+        <a href="/contact">Contact page</a> to request attribution updates, showcase your launch, or embed the
+        <code>Featured on PlayDeck</code> badge on your project page or GitHub README.
+      </p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:16px;">
+        <a class="btn-lime" href="/">▶ Open PlayDeck Swipe Feed</a>
+        <a class="btn-chrome" href="/contact">Contact &amp; Submissions</a>
+      </div>
+    </section>`
+  });
+}
+
+export function renderPrivacyPage({ baseUrl }) {
+  return renderStaticInfoPage({
+    baseUrl,
+    path: '/privacy',
+    title: 'Privacy Policy',
+    description:
+      'PlayDeck Privacy Policy explaining local session storage, aggregate analytics, cookies, advertising disclosures, and external browser game links.',
+    activeNav: 'privacy',
+    contentHtml: `
+    <span class="eyebrow">Privacy Policy</span>
+    <h1>Privacy Policy</h1>
+    <p class="lead">Effective date: December 9, 2026 · Applies to PlayDeck (${escHtml(baseUrl)})</p>
+
+    <section class="panel">
+      <h2>1. Information We Collect</h2>
+      <ul>
+        <li><strong>Anonymous local session preferences:</strong> PlayDeck does not require visitor accounts. To personalize your swipe feed and remember your saved games, your browser stores an anonymous session identifier and bookmarks in local browser storage.</li>
+        <li><strong>Aggregate traffic &amp; interaction metrics:</strong> We log privacy-friendly, non-personally-identifying events (such as page views, UTM campaign sources, referrer hostnames, and anonymous play/like/save counts) to understand which browser games players enjoy most.</li>
+        <li><strong>Voluntary submissions &amp; inquiries:</strong> If you submit a game URL, post a review, or send a contact/sponsorship inquiry, we store only the fields you voluntarily enter (such as display name, website URL, email address, and message notes).</li>
+      </ul>
+    </section>
+
+    <section class="panel">
+      <h2>2. Analytics &amp; Cookies</h2>
+      <p>
+        PlayDeck may use lightweight third-party measurement tools such as Google Analytics 4 or Cloudflare Web Analytics to measure aggregate visits, top referral channels, and popular game pages.
+      </p>
+      <p>
+        Essential cookies are used solely for site operator administration. In the future, PlayDeck may display third-party advertising (such as Google AdSense or web-game ad networks). Third-party vendors, including Google, may use cookies to serve ads based on a visitor's prior visits to this website or other websites.
+      </p>
+      <p>
+        You may opt out of personalized advertising at any time via
+        <a href="https://adssettings.google.com/" target="_blank" rel="noopener noreferrer">Google Ads Settings</a>
+        or <a href="https://optout.aboutads.info/" target="_blank" rel="noopener noreferrer">aboutads.info</a>.
+      </p>
+    </section>
+
+    <section class="panel">
+      <h2>3. Third-Party Browser Games &amp; External Links</h2>
+      <p>
+        PlayDeck is a discovery directory that links to playable web games hosted by independent creators on external websites. Once you click through to play a game on an external domain, that third-party site's own privacy policy and terms apply. We do not control external sites and do not sell your personal data.
+      </p>
+    </section>
+
+    <section class="panel">
+      <h2>4. Data Retention, Children's Privacy &amp; Your Rights</h2>
+      <p>
+        PlayDeck is intended for a general audience and does not knowingly collect personal information from children under 13.
+        You may clear your local saved preferences anytime through your browser settings. To request correction or deletion of any review, game listing, creator credit, or inquiry you submitted, please contact us via <a href="/contact">/contact</a>.
+      </p>
+    </section>`
+  });
+}
+
+export function renderContactPage({ baseUrl }) {
+  return renderStaticInfoPage({
+    baseUrl,
+    path: '/contact',
+    title: 'Contact, Submissions & Partnerships',
+    description:
+      'Contact PlayDeck to submit a zero-download browser game, update creator attribution, request removal, or discuss featured sponsorships.',
+    activeNav: 'contact',
+    contentHtml: `
+    <span class="eyebrow">Contact PlayDeck</span>
+    <h1>Contact, Creator Requests &amp; Partnerships</h1>
+    <p class="lead">
+      Reach out to suggest a zero-download browser game, update creator credits or screenshots, request listing removal, or ask about featured placements.
+    </p>
+
+    <section class="panel">
+      <h2>Send a Message</h2>
+      <form id="contactPageForm">
+        <input type="text" id="cpHoneypot" name="website_confirm" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;" aria-hidden="true" />
+        <div class="form-grid">
+          <label class="field">
+            <span>Name / Studio / Game *</span>
+            <input class="input" id="cpName" type="text" maxlength="80" placeholder="Your name or studio" required />
+          </label>
+          <label class="field">
+            <span>Contact Email *</span>
+            <input class="input" id="cpEmail" type="email" maxlength="120" placeholder="you@example.com" required />
+          </label>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>Website / Game URL (optional)</span>
+            <input class="input" id="cpUrl" type="url" placeholder="https://your-game.com" />
+          </label>
+          <label class="field">
+            <span>Topic</span>
+            <select class="select" id="cpTopic">
+              <option value="general_contact">General Inquiry / Feedback</option>
+              <option value="creator_request">Creator Attribution / Update / Removal</option>
+              <option value="launch_review">Indie Game Launch Fast-Track</option>
+              <option value="featured_week">Featured Spotlight / Sponsorship</option>
+              <option value="custom">Other Partnership</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span>Message *</span>
+          <textarea class="textarea" id="cpNotes" maxlength="400" placeholder="Tell us about your browser game, attribution request, or partnership idea..." required></textarea>
+        </label>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <span class="form-status" id="cpStatus" role="status" aria-live="polite"></span>
+          <button type="submit" class="btn-lime" id="cpSubmitBtn">Send message ↗</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Other Ways to Reach Us</h2>
+      <ul>
+        <li><strong>Submit a browser game directly:</strong> Click <strong>+ Submit game</strong> in the top bar of the <a href="/">PlayDeck homepage</a> to add a playable HTTPS link to our review queue.</li>
+        <li><strong>Open-source &amp; technical feedback:</strong> Open an issue on <a href="https://github.com/Resova137/playdeck/issues" target="_blank" rel="noopener noreferrer">GitHub (Resova137/playdeck)</a>.</li>
+      </ul>
+    </section>
+
+    <script>
+      (function () {
+        const form = document.getElementById('contactPageForm');
+        const status = document.getElementById('cpStatus');
+        const btn = document.getElementById('cpSubmitBtn');
+        if (!form) return;
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          status.style.color = '#c8ff00';
+          status.textContent = 'Sending...';
+          btn.disabled = true;
+          try {
+            const res = await fetch('/api/sponsor-inquiries', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                website_confirm: document.getElementById('cpHoneypot').value,
+                company: document.getElementById('cpName').value.trim(),
+                contact_email: document.getElementById('cpEmail').value.trim(),
+                site_url: document.getElementById('cpUrl').value.trim(),
+                package_id: document.getElementById('cpTopic').value,
+                notes: document.getElementById('cpNotes').value.trim()
+              })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              status.style.color = '#ff7b72';
+              status.textContent = data.error || 'Could not send message. Please check your inputs.';
+            } else {
+              status.style.color = '#c8ff00';
+              status.textContent = 'Received! Thank you — we will review your message soon.';
+              form.reset();
+            }
+          } catch {
+            status.style.color = '#ff7b72';
+            status.textContent = 'Network error. Please try again.';
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      })();
+    </script>`
+  });
 }
