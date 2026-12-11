@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { initDatabase, hydrateSiteRow } from './db.js';
+import { initDatabase, resolveWritableDbPath, hydrateSiteRow } from './db.js';
 import { CATEGORIES, TAG_FACETS } from './seedData.js';
 import {
   computeHotScore,
@@ -89,7 +89,8 @@ function safeEqualString(a, b) {
 }
 
 export function createApp({ dbPath, adminPassword, skipNetworkScreening = false } = {}) {
-  const db = initDatabase(dbPath);
+  const resolvedDbPath = resolveWritableDbPath(dbPath);
+  const db = initDatabase(resolvedDbPath);
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -177,10 +178,18 @@ export function createApp({ dbPath, adminPassword, skipNetworkScreening = false 
   app.use(express.json({ limit: '512kb' }));
 
   const publicDir = path.resolve(__dirname, '..', 'public');
-  const indexHtmlPath = path.join(publicDir, 'index.html');
+  const indexHtmlPath = [
+    path.resolve(__dirname, 'templates', 'index.html'),
+    path.resolve(process.cwd(), 'server', 'templates', 'index.html'),
+    path.join(publicDir, 'index.html')
+  ].find((p) => fs.existsSync(p));
+  if (!indexHtmlPath) {
+    throw new Error('PlayDeck index.html template not found');
+  }
+  const indexHtmlTemplate = fs.readFileSync(indexHtmlPath, 'utf8');
 
   function sendIndexHtml(req, res) {
-    let html = fs.readFileSync(indexHtmlPath, 'utf8');
+    let html = indexHtmlTemplate;
     const baseUrl = getBaseUrl(req);
     const verifyCode = String(process.env.GOOGLE_SITE_VERIFICATION || '').trim();
     const analyticsTags = renderAnalyticsTags();
@@ -302,7 +311,7 @@ export function createApp({ dbPath, adminPassword, skipNetworkScreening = false 
     }
     if (!configuredAdminPassword) {
       return res.status(503).json({
-        error: 'ADMIN_PASSWORD is not configured yet. Add ADMIN_PASSWORD in your Render Environment settings.',
+        error: 'ADMIN_PASSWORD is not configured yet. Add ADMIN_PASSWORD in your deployment Environment settings.',
         configured: false
       });
     }
@@ -1521,5 +1530,6 @@ export function createApp({ dbPath, adminPassword, skipNetworkScreening = false 
   });
 
   app.locals.db = db;
+  app.locals.dbPath = resolvedDbPath;
   return app;
 }

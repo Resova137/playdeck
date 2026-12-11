@@ -1,7 +1,13 @@
 import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { SEED_SITES, SEED_REVIEWS, SEED_AD_SLOTS } from './seedData.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const EXTRA_SITE_COLUMNS = [
   ['title_en', "TEXT DEFAULT ''"],
@@ -22,14 +28,158 @@ const EXTRA_SITE_COLUMNS = [
   ['safety_notes', "TEXT DEFAULT ''"]
 ];
 
-export function initDatabase(dbPath) {
-  const target = dbPath || path.resolve(process.cwd(), 'data', 'playdeck.db');
+function isInsideDir(filePath, dirPath) {
+  const rel = path.relative(path.resolve(dirPath), path.resolve(filePath));
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function isPathWritable(filePath) {
+  try {
+    if (fs.existsSync(filePath)) {
+      const st = fs.statSync(filePath);
+      if ((st.mode & 0o222) === 0) return false;
+      fs.accessSync(filePath, fs.constants.W_OK);
+      fs.accessSync(path.dirname(filePath), fs.constants.W_OK);
+      return true;
+    }
+    let dir = path.dirname(filePath);
+    while (dir && !fs.existsSync(dir)) {
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+    fs.accessSync(dir, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function findDefaultDbPath() {
+  const candidates = [
+    path.resolve(process.cwd(), 'data', 'playdeck.db'),
+    path.resolve(__dirname, '..', 'data', 'playdeck.db')
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || candidates[0];
+}
+
+function computeTmpDbFilename(sourcePath, deploymentId) {
+  const parts = [];
+  if (deploymentId) {
+    const safeId = String(deploymentId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+    if (safeId) parts.push(safeId);
+  }
+  try {
+    const st = fs.statSync(sourcePath);
+    if (st.isFile() && st.size > 0) {
+      const sig = crypto
+        .createHash('sha1')
+        .update(`${sourcePath}|${st.size}|${Math.trunc(st.mtimeMs)}`)
+        .digest('hex')
+        .slice(0, 10);
+      parts.push(sig);
+    }
+  } catch {
+    // Source DB absent; initDatabase will create and seed a fresh SQLite DB in tmpDir
+  }
+  return parts.length > 0 ? `playdeck-${parts.join('-')}.db` : 'playdeck.db';
+}
+
+function copyFileAtomically(sourcePath, destPath) {
+  const stagingPath = `${destPath}.tmp.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
+  try {
+    fs.copyFileSync(sourcePath, stagingPath);
+    fs.chmodSync(stagingPath, 0o644);
+    for (const suffix of ['-wal', '-shm']) {
+      try {
+        fs.unlinkSync(`${destPath}${suffix}`);
+      } catch {
+        // ignore missing sidecar files
+      }
+    }
+    fs.renameSync(stagingPath, destPath);
+  } catch (err) {
+    try {
+      fs.unlinkSync(stagingPath);
+    } catch {
+      // ignore cleanup error
+    }
+    try {
+      const existing = fs.statSync(destPath);
+      if (existing.isFile() && existing.size > 0) {
+        return;
+      }
+    } catch {
+      // destPath was not created by a concurrent worker
+    }
+    throw err;
+  }
+}
+
+/**
+ * Resolve a writable SQLite path across local dev, Render/Docker, and Vercel serverless.
+ * On serverless or read-only filesystems, copies the bundled data/playdeck.db into a
+ * writable /tmp file (with 0644 permissions) once per deployment/instance.
+ */
+export function resolveWritableDbPath(dbPath, options = {}) {
+  if (dbPath === ':memory:') return ':memory:';
+
+  const envDbPath = String(process.env.PLAYDECK_DB_PATH || '').trim();
+  const sourcePath = dbPath
+    ? path.resolve(dbPath)
+    : envDbPath
+      ? path.resolve(envDbPath)
+      : findDefaultDbPath();
+
+  const tmpDir = path.resolve(options.tmpDir || os.tmpdir());
+  const isServerless = Boolean(
+    options.forceTmp || process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+  );
+  const writable = isPathWritable(sourcePath);
+  const needsTmp = Boolean(options.forceTmp) || !writable || (isServerless && !isInsideDir(sourcePath, tmpDir));
+
+  if (!needsTmp) {
+    return sourcePath;
+  }
+
+  const deploymentId = options.deploymentId ?? process.env.VERCEL_DEPLOYMENT_ID ?? '';
+  const tmpTarget = path.join(tmpDir, computeTmpDbFilename(sourcePath, deploymentId));
+
+  try {
+    const existing = fs.statSync(tmpTarget);
+    if (existing.isFile() && existing.size > 0) {
+      return tmpTarget;
+    }
+  } catch {
+    // tmpTarget does not exist yet
+  }
+
+  fs.mkdirSync(tmpDir, { recursive: true });
+  try {
+    const srcStat = fs.statSync(sourcePath);
+    if (srcStat.isFile() && srcStat.size > 0) {
+      copyFileAtomically(sourcePath, tmpTarget);
+    }
+  } catch {
+    // Source DB missing; SQLite will initialize and seed a new file at tmpTarget
+  }
+
+  return tmpTarget;
+}
+
+export function initDatabase(dbPath, options = {}) {
+  const target = resolveWritableDbPath(dbPath, options);
   if (target !== ':memory:') {
     fs.mkdirSync(path.dirname(target), { recursive: true });
   }
 
   const db = new DatabaseSync(target);
-  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA busy_timeout = 5000;');
+  try {
+    db.exec('PRAGMA journal_mode = WAL;');
+  } catch {
+    db.exec('PRAGMA journal_mode = DELETE;');
+  }
   db.exec('PRAGMA foreign_keys = ON;');
 
   db.exec(`
