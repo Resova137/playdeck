@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import { initDatabase, resolveWritableDbPath } from '../server/db.js';
 import { SEED_SITES } from '../server/seedData.js';
 import handler, { getVercelApp, resetVercelApp } from '../api/index.js';
@@ -14,6 +15,15 @@ import handler, { getVercelApp, resetVercelApp } from '../api/index.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
+
+function getBundledPublishedCount() {
+  const db = new DatabaseSync(path.join(REPO_ROOT, 'data', 'playdeck.db'), { readOnly: true });
+  try {
+    return db.prepare("SELECT COUNT(*) AS cnt FROM sites WHERE status = 'published'").get().cnt;
+  } finally {
+    db.close();
+  }
+}
 
 function getFreePort() {
   return new Promise((resolve, reject) => {
@@ -78,9 +88,12 @@ describe('Vercel Serverless Adaptation & Local/Render Compatibility', () => {
     assert.ok(cfg.functions?.['api/index.js']?.includeFiles?.includes('data/playdeck.db'));
     assert.ok(cfg.functions?.['api/index.js']?.includeFiles?.includes('server/templates/**'));
     assert.ok(
-      cfg.rewrites?.some((r) => r.source === '/(.*)' && r.destination === '/api/index.js'),
-      'rewrites must route /(.*) to /api/index.js'
+      cfg.rewrites?.some((r) => r.source === '/(.*)' && r.destination === '/api/index'),
+      'rewrites must route /(.*) directly to /api/index'
     );
+
+    const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+    assert.equal(pkg.engines?.node, '22.x', 'engines.node should pin 22.x for Vercel Node 22 parity');
 
     assert.equal(
       fs.existsSync(path.join(REPO_ROOT, 'public', 'index.html')),
@@ -94,14 +107,28 @@ describe('Vercel Serverless Adaptation & Local/Render Compatibility', () => {
     );
   });
 
-  it('keeps :memory: databases untouched even under VERCEL=1', () => {
+  it('keeps :memory: databases untouched via arg or PLAYDECK_DB_PATH even under VERCEL=1', () => {
     process.env.VERCEL = '1';
     assert.equal(resolveWritableDbPath(':memory:'), ':memory:');
+    process.env.PLAYDECK_DB_PATH = ':memory:';
+    assert.equal(resolveWritableDbPath(), ':memory:');
+    const db = initDatabase();
+    try {
+      const row = db.prepare("SELECT COUNT(*) AS cnt FROM sites WHERE status = 'published'").get();
+      assert.equal(row.cnt, SEED_SITES.length);
+    } finally {
+      db.close();
+    }
   });
 
   it('copies bundled data/playdeck.db into writable /tmp on VERCEL=1 without modifying the source DB', () => {
     const tmpDir = makeTempDir('pd-vercel-copy-');
     const bundledDb = path.join(REPO_ROOT, 'data', 'playdeck.db');
+    const bundledPublished = getBundledPublishedCount();
+    assert.ok(
+      bundledPublished > SEED_SITES.length,
+      `expected bundled DB to contain crawled sites beyond SEED_SITES (${SEED_SITES.length}), got ${bundledPublished}`
+    );
     const beforeStat = fs.statSync(bundledDb);
     try {
       process.env.VERCEL = '1';
@@ -115,7 +142,7 @@ describe('Vercel Serverless Adaptation & Local/Render Compatibility', () => {
       const db = initDatabase(target);
       try {
         const count = db.prepare("SELECT COUNT(*) AS cnt FROM sites WHERE status = 'published'").get();
-        assert.ok(count.cnt >= SEED_SITES.length, `expected >= ${SEED_SITES.length} sites, got ${count.cnt}`);
+        assert.equal(count.cnt, bundledPublished, 'copied /tmp DB must preserve all bundled published sites');
 
         const fighter = db.prepare('SELECT id, slug FROM sites WHERE slug = ?').get('fighter-32kb');
         assert.equal(fighter?.id, 'fighter-32kb');
@@ -189,6 +216,50 @@ describe('Vercel Serverless Adaptation & Local/Render Compatibility', () => {
     }
   });
 
+  it('replaces a stale read-only (0444) tmpTarget and propagates real copy errors instead of silently seeding', () => {
+    const tmpDir = makeTempDir('pd-ro-target-');
+    const bundledDb = path.join(REPO_ROOT, 'data', 'playdeck.db');
+    const bundledPublished = getBundledPublishedCount();
+    try {
+      process.env.VERCEL = '1';
+      process.env.VERCEL_DEPLOYMENT_ID = 'dpl_ro_target_001';
+
+      // Create a stale read-only target file at the exact destination path
+      const firstTarget = resolveWritableDbPath(bundledDb, { tmpDir });
+      fs.chmodSync(firstTarget, 0o444);
+
+      const recovered = resolveWritableDbPath(bundledDb, { tmpDir });
+      assert.equal(recovered, firstTarget);
+      const db = initDatabase(recovered);
+      try {
+        const cnt = db.prepare("SELECT COUNT(*) AS cnt FROM sites WHERE status = 'published'").get().cnt;
+        assert.equal(cnt, bundledPublished);
+        db.prepare(
+          `INSERT INTO page_events (event_type, path, utm_source, referrer_host, site_id, created_at)
+           VALUES ('pageview', '/recovered-ro', '', '', '', ?)`
+        ).run(new Date().toISOString());
+      } finally {
+        db.close();
+      }
+
+      // If destination path is blocked by an existing directory inside a valid tmpDir, copyFileAtomically must throw rather than silently falling back to seeding
+      const failDir = makeTempDir('pd-copy-fail-');
+      try {
+        process.env.VERCEL_DEPLOYMENT_ID = 'dpl_copy_fail_002';
+        const expectedDest = resolveWritableDbPath(bundledDb, { tmpDir: failDir });
+        fs.unlinkSync(expectedDest);
+        fs.mkdirSync(expectedDest);
+        assert.throws(() => {
+          resolveWritableDbPath(bundledDb, { tmpDir: failDir });
+        });
+      } finally {
+        removeDirSafe(failDir);
+      }
+    } finally {
+      removeDirSafe(tmpDir);
+    }
+  });
+
   it('gracefully seeds a fresh DB in tmpDir when bundled DB file is absent on serverless', () => {
     const tmpDir = makeTempDir('pd-missing-tmp-');
     const missingSrc = path.join(tmpDir, 'nonexistent-parent', 'missing.db');
@@ -211,11 +282,12 @@ describe('Vercel Serverless Adaptation & Local/Render Compatibility', () => {
 
   it('serves all production routes + dynamic SEO/GA4/GSC + writes through api/index.js under VERCEL=1', async () => {
     const deployId = `dpl_http_${Date.now()}`;
+    const bundledPublished = getBundledPublishedCount();
     process.env.VERCEL = '1';
     process.env.VERCEL_DEPLOYMENT_ID = deployId;
     process.env.SITE_URL = 'https://playdeck-test.vercel.app';
     process.env.GA4_MEASUREMENT_ID = 'G-ZEZWFKPHYL';
-    process.env.GOOGLE_SITE_VERIFICATION = 'verify_vercel_12345';
+    process.env.GOOGLE_SITE_VERIFICATION = 'verify_$&_12345';
     process.env.ADMIN_PASSWORD = 'vercel-test-admin-pwd';
 
     const server = http.createServer((req, res) => handler(req, res));
@@ -230,9 +302,18 @@ describe('Vercel Serverless Adaptation & Local/Render Compatibility', () => {
       const homeHtml = await home.text();
       assert.ok(!homeHtml.includes('<!-- PLAYDECK_DYNAMIC_HEAD -->'), 'placeholder must be replaced');
       assert.ok(homeHtml.includes('<link rel="canonical" href="https://playdeck-test.vercel.app/" />'));
-      assert.ok(homeHtml.includes('content="verify_vercel_12345"'));
+      assert.ok(homeHtml.includes('content="verify_$&_12345"'), '$& in env var must not expand replacement pattern');
       assert.ok(homeHtml.includes('googletagmanager.com/gtag/js?id=G-ZEZWFKPHYL'));
       assert.ok(home.headers.get('content-security-policy')?.includes('https://www.googletagmanager.com'));
+
+      // Verify multi-value x-forwarded-host handling when SITE_URL is unset
+      delete process.env.SITE_URL;
+      const proxiedRobots = await fetch(`${base}/robots.txt`, {
+        headers: { 'x-forwarded-proto': 'https, http', 'x-forwarded-host': 'playdeck-edge.vercel.app, internal.proxy' }
+      });
+      assert.equal(proxiedRobots.status, 200);
+      assert.ok((await proxiedRobots.text()).includes('Sitemap: https://playdeck-edge.vercel.app/sitemap.xml'));
+      process.env.SITE_URL = 'https://playdeck-test.vercel.app';
 
       tmpDbPath = getVercelApp().locals.dbPath;
       assert.ok(tmpDbPath.startsWith(path.resolve(os.tmpdir())), `DB must run in tmpdir, got ${tmpDbPath}`);
@@ -241,7 +322,7 @@ describe('Vercel Serverless Adaptation & Local/Render Compatibility', () => {
       assert.equal(health.status, 200);
       const healthBody = await health.json();
       assert.equal(healthBody.ok, true);
-      assert.ok(healthBody.stats.published >= SEED_SITES.length);
+      assert.equal(healthBody.stats.published, bundledPublished);
 
       const boot = await fetch(`${base}/api/bootstrap`);
       assert.equal(boot.status, 200);
@@ -265,9 +346,11 @@ describe('Vercel Serverless Adaptation & Local/Render Compatibility', () => {
         }
       }
 
-      // Direct hit to /api/index.js must not leak source code
+      // Direct hit to /api/index or /api/index.js must not leak source code
       const directEntry = await fetch(`${base}/api/index.js`);
       assert.equal(directEntry.status, 404);
+      const directFunc = await fetch(`${base}/api/index`);
+      assert.equal(directFunc.status, 404);
 
       // Write endpoints must succeed on the /tmp SQLite copy
       const track = await fetch(`${base}/api/track`, {

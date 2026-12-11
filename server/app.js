@@ -203,7 +203,7 @@ export function createApp({ dbPath, adminPassword, skipNetworkScreening = false 
     ]
       .filter(Boolean)
       .join('\n  ');
-    html = html.replace('<!-- PLAYDECK_DYNAMIC_HEAD -->', extraHead);
+    html = html.replace('<!-- PLAYDECK_DYNAMIC_HEAD -->', () => extraHead);
     res.setHeader('Cache-Control', 'no-store');
     res.type('html').send(html);
   }

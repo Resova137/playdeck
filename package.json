@@ -4,7 +4,7 @@
   "description": "PlayDeck — Playable Three.js, WebGL & AI 3D Web Discovery Platform with $0 Free Multi-Source Auto-Crawler",
   "type": "module",
   "engines": {
-    "node": ">=22.0.0"
+    "node": "22.x"
   },
   "scripts": {
     "start": "node --no-warnings server/index.js",

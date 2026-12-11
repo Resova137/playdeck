@@ -68,7 +68,9 @@ export function getBaseUrl(req) {
   const configured = String(process.env.SITE_URL || '').trim().replace(/\/+$/, '');
   if (configured) return configured;
   const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
-  const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3456';
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3456')
+    .split(',')[0]
+    .trim();
   return `${proto}://${host}`;
 }
 

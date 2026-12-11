@@ -97,6 +97,13 @@ function copyFileAtomically(sourcePath, destPath) {
         // ignore missing sidecar files
       }
     }
+    try {
+      if (fs.existsSync(destPath)) {
+        fs.chmodSync(destPath, 0o644);
+      }
+    } catch {
+      // ignore chmod errors if destPath disappeared concurrently
+    }
     fs.renameSync(stagingPath, destPath);
   } catch (err) {
     try {
@@ -106,7 +113,7 @@ function copyFileAtomically(sourcePath, destPath) {
     }
     try {
       const existing = fs.statSync(destPath);
-      if (existing.isFile() && existing.size > 0) {
+      if (existing.isFile() && existing.size > 0 && isPathWritable(destPath)) {
         return;
       }
     } catch {
@@ -122,14 +129,13 @@ function copyFileAtomically(sourcePath, destPath) {
  * writable /tmp file (with 0644 permissions) once per deployment/instance.
  */
 export function resolveWritableDbPath(dbPath, options = {}) {
-  if (dbPath === ':memory:') return ':memory:';
+  const rawDbPath =
+    dbPath !== undefined && dbPath !== null && String(dbPath).trim() !== ''
+      ? String(dbPath).trim()
+      : String(process.env.PLAYDECK_DB_PATH || '').trim();
+  if (rawDbPath === ':memory:') return ':memory:';
 
-  const envDbPath = String(process.env.PLAYDECK_DB_PATH || '').trim();
-  const sourcePath = dbPath
-    ? path.resolve(dbPath)
-    : envDbPath
-      ? path.resolve(envDbPath)
-      : findDefaultDbPath();
+  const sourcePath = rawDbPath ? path.resolve(rawDbPath) : findDefaultDbPath();
 
   const tmpDir = path.resolve(options.tmpDir || os.tmpdir());
   const isServerless = Boolean(
@@ -147,7 +153,7 @@ export function resolveWritableDbPath(dbPath, options = {}) {
 
   try {
     const existing = fs.statSync(tmpTarget);
-    if (existing.isFile() && existing.size > 0) {
+    if (existing.isFile() && existing.size > 0 && isPathWritable(tmpTarget)) {
       return tmpTarget;
     }
   } catch {
@@ -155,13 +161,15 @@ export function resolveWritableDbPath(dbPath, options = {}) {
   }
 
   fs.mkdirSync(tmpDir, { recursive: true });
+  let srcStat = null;
   try {
-    const srcStat = fs.statSync(sourcePath);
-    if (srcStat.isFile() && srcStat.size > 0) {
-      copyFileAtomically(sourcePath, tmpTarget);
-    }
-  } catch {
+    srcStat = fs.statSync(sourcePath);
+  } catch (err) {
+    if (err?.code !== 'ENOENT') throw err;
     // Source DB missing; SQLite will initialize and seed a new file at tmpTarget
+  }
+  if (srcStat && srcStat.isFile() && srcStat.size > 0) {
+    copyFileAtomically(sourcePath, tmpTarget);
   }
 
   return tmpTarget;
@@ -335,33 +343,40 @@ function migrateExistingColumns(db) {
 }
 
 function syncSeedBilingualFields(db) {
-  insertMissingSeedSites(db);
-  const update = db.prepare(`
-    UPDATE sites
-    SET title_en = ?, subtitle_en = ?, description_en = ?, controls_en = ?,
-        highlights_en = ?, tags = ?, source_name = ?, source_url = ?,
-        score_week = ?, score_month = ?, score_year = ?, aspect_ratio = ?,
-        cover_image = CASE WHEN cover_image LIKE '/images/real/%' THEN cover_image ELSE ? END,
-        health_status = COALESCE(NULLIF(health_status, ''), 'healthy')
-    WHERE id = ?
-  `);
-  for (const s of SEED_SITES) {
-    update.run(
-      s.title_en,
-      s.subtitle_en,
-      s.description_en,
-      s.controls_en,
-      JSON.stringify(s.highlights_en || []),
-      JSON.stringify(s.tags || []),
-      s.source_name || 'Curated',
-      s.source_url || s.url,
-      s.score_week || 50000,
-      s.score_month || 180000,
-      s.score_year || 800000,
-      s.aspect_ratio || '4:3',
-      s.cover_image,
-      s.id
-    );
+  db.exec('BEGIN');
+  try {
+    insertMissingSeedSites(db);
+    const update = db.prepare(`
+      UPDATE sites
+      SET title_en = ?, subtitle_en = ?, description_en = ?, controls_en = ?,
+          highlights_en = ?, tags = ?, source_name = ?, source_url = ?,
+          score_week = ?, score_month = ?, score_year = ?, aspect_ratio = ?,
+          cover_image = CASE WHEN cover_image LIKE '/images/real/%' THEN cover_image ELSE ? END,
+          health_status = COALESCE(NULLIF(health_status, ''), 'healthy')
+      WHERE id = ?
+    `);
+    for (const s of SEED_SITES) {
+      update.run(
+        s.title_en,
+        s.subtitle_en,
+        s.description_en,
+        s.controls_en,
+        JSON.stringify(s.highlights_en || []),
+        JSON.stringify(s.tags || []),
+        s.source_name || 'Curated',
+        s.source_url || s.url,
+        s.score_week || 50000,
+        s.score_month || 180000,
+        s.score_year || 800000,
+        s.aspect_ratio || '4:3',
+        s.cover_image,
+        s.id
+      );
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
   }
 }
 
