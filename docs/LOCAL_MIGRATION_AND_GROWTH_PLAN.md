@@ -18,9 +18,11 @@
    npm start
    ```
    本地服务默认运行在 `http://localhost:3456`。
-3. **下载现成中英文宣传片到本地**（从你的个人 Google Drive → `PlayDeck` 文件夹下载到项目根目录下的 `marketing/`，方便本地发视频插件直接读取）：
-   - 中文主版：`PlayDeck_Promo_16x9_v2.mp4`（30.8s · 1920×1080 · 60fps）
-   - 英文国际版：`PlayDeck_Promo_16x9_EN.mp4`（30.8s · 1920×1080 · 60fps）
+3. **准备现成中英文宣传片到本地**（可放在项目上级目录或 `marketing/`，方便本地发视频插件直接读取）：
+   - **竖屏首选（已更新为 `playdeck-neon.vercel.app`，适配抖音 / 小红书 / 视频号 / TikTok / Reels / YouTube Shorts）**：
+     - 中文 9:16 原生竖屏：`PlayDeck_Promo_9x16_v2.mp4`（30.8s · 1080×1920 · 60fps）
+     - 英文 9:16 原生竖屏：`PlayDeck_Promo_9x16_EN.mp4`（30.8s · 1080×1920 · 60fps）
+   - **横屏备用（适配 YouTube / B站横屏）**：`PlayDeck_Promo_16x9_v2.mp4` / `PlayDeck_Promo_16x9_EN.mp4`（30.8s · 1920×1080 · 60fps；注意旧版 16:9 成片画面仍为旧域名，横屏发布前需用已更新的 `scripts/reel/compose_16x9*.html` 重新渲染）。
    - 建议在 `.gitignore` 中保持不把几十 MB 的 `.mp4` 推回 Git，避免仓库膨胀。
 4. **生产/本地环境变量（仅本地调试或云端后台配置，勿提交到 Git）**：
    | 变量名 | 说明 | Vercel / Render 生产环境是否需要 |
@@ -71,26 +73,26 @@
    - 左侧 **「站点地图 (Sitemaps)」** 提交 `sitemap.xml`，并用顶部 **「网址检查」** 手动对首页和 10 个核心 `/play/<slug>` 页面点「请求编入索引」。
 2. **Bing Webmaster Tools 一键同步（2 分钟，同步覆盖 Bing + DuckDuckGo + ChatGPT 联网搜索）**
    - 打开 `https://www.bing.com/webmasters`，直接选择 **「从 Google Search Console 导入」**，免重复验证。
-3. **补齐 SEO 与 AdSense 过审必备页面（本地 Agent 改代码并推送）**
-   - 新增 `/llms.txt`（让 AI 搜索引擎清晰读取 PlayDeck 的定位与精选游戏列表，抢占 AI 推荐流量）。
-   - 新增独立静态页：`/about`、`/privacy`（隐私政策）、`/contact`（商务/投稿联系）——这是后续申请 Google AdSense 和欧美广告联盟的**硬性审核条件**。
-   - 接入零成本统计：**Cloudflare Web Analytics** 或 **Google Analytics 4（GA4）**，看清每天 UV、来源平台、点击率最高的游戏和国家占比。
+3. **确认 SEO 与 AdSense 过审必备页面与统计（已上线于 `https://playdeck-neon.vercel.app`）**
+   - `/llms.txt`（已上线，让 AI 搜索引擎清晰读取 PlayDeck 的定位与精选游戏列表，抢占 AI 推荐流量）。
+   - 独立静态页：`/about`、`/privacy`（隐私政策）、`/contact`（商务/投稿联系）均已上线——这是后续申请 Google AdSense 和欧美广告联盟的**硬性审核条件**。
+   - 零成本统计：已接入 **Google Analytics 4（GA4，`G-ZEZWFKPHYL`）**（亦可按需叠加 Cloudflare Web Analytics），看清每天 UV、来源平台、点击率最高的游戏和国家占比。
 
 ### 阶段二：双语短视频引爆 + 高权重社区首发（第 1–4 周，花费 \$0）
 > **目标**：打通「短视频曝光 → 进站刷游戏 → 社区反链拉高 Google 权重」冷启动飞轮。
 
-1. **国际平台首发（使用英文版 `PlayDeck_Promo_16x9_EN.mp4`，瞄准高单价 Tier-1 流量）**
-   - **短视频渠道**（配合你的本地发视频插件）：YouTube Shorts / YouTube、TikTok、Instagram Reels、X（Twitter）。
+1. **国际平台首发（短视频优先使用 9:16 英文版 `PlayDeck_Promo_9x16_EN.mp4`，已展示 `playdeck-neon.vercel.app`，瞄准高单价 Tier-1 流量）**
+   - **短视频渠道**（配合你的本地发视频插件）：YouTube Shorts、TikTok、Instagram Reels、X（Twitter）（如需发 YouTube 横屏版，先用已更新的 `scripts/reel/compose_16x9_en.html` 重新渲染 16:9 成片）。
    - **高权重反链与种子用户首发（本地浏览器逐个提交，直接拉升 Google 域名权重）**：
      - **Product Hunt**（准备 1 条英文视频 + 3 张实机截图，美西时间周二–周四 00:01 发布）
      - **Hacker News (`Show HN`)**：标题克制技术向，如 `Show HN: PlayDeck – Swipe through curated, zero-download WebGL & AI browser games`
      - **Reddit**（严禁硬广刷屏，按社区口味分享）：`r/WebGames`、`r/threejs`、`r/SideProject`、`r/InternetIsBeautiful`
      - **垂直收录目录换反链**：`AlternativeTo`、`SaaSHub`、`BetaList`、`Toolify`、`There's An AI For That`
-2. **国内平台同步首发（使用中文版 `PlayDeck_Promo_16x9_v2.mp4`）**
-   - 渠道：抖音、B站、小红书、微信视频号（利用本地发视频插件协同发布）。
+2. **国内平台同步首发（短视频优先使用 9:16 中文版 `PlayDeck_Promo_9x16_v2.mp4`，已展示 `playdeck-neon.vercel.app`）**
+   - 渠道：抖音、小红书、微信视频号、B站竖屏（利用本地发视频插件协同发布；B站横屏投稿请先用已更新的 `scripts/reel/compose_16x9.html` 重渲 16:9 成片）。
    - **防限流技巧**：抖音/小红书正文不要直接放生硬外链，把 `playdeck-neon.vercel.app` 放视频结尾画面 + 置顶评论或主页简介，正文引导「搜 PlayDeck 或看置顶评论」。
 3. **建立「每周 2 条爆款单游实机短视频」长效机制**
-   - 直接复用仓库里现成的 `scripts/capture-reel-clips.py` + `scripts/render-promo-16x9.py` 流水线：每周从 PlayDeck 自动采集的新热榜里挑 1–2 个最有视觉冲击力的网页游戏，录 20–30 秒中英双语实机演示，结尾统一导流回 PlayDeck。
+   - 直接复用本地工作区的 9:16 竖屏流水线（`scripts/reel/capture_clips_9x16.py` + `scripts/reel/render_9x16.py`）或仓库内的 16:9 横屏流水线（`scripts/capture-reel-clips.py` + `scripts/render-promo-16x9.py`）：每周从 PlayDeck 自动采集的新热榜里挑 1–2 个最有视觉冲击力的网页游戏，录 20–30 秒中英双语实机演示，结尾统一导流回 PlayDeck。
 4. **「收录徽章」免费换外链飞轮（零成本提升 Google 排名核心大招）**
    - 每周给新收录的 5–10 位独立游戏作者发简短英文 DM / 邮件（X 或 GitHub）：告诉他们作品入选了 PlayDeck 热榜并附上专属落地页 `/play/<slug>` 和现成的 `/badge.svg` 徽章代码。只要有 20% 开发者把徽章挂回自己网站或 GitHub README，你的 Google 搜索排名就会持续爬升。
 
@@ -129,7 +131,7 @@
 
 ## 四、现成中英文多平台发布文案包（本地发视频插件直接复制使用）
 
-### 英文国际版（配 `PlayDeck_Promo_16x9_EN.mp4`）
+### 英文国际版（竖屏首选 `PlayDeck_Promo_9x16_EN.mp4`）
 - **YouTube / TikTok / Reels 标题备选**：
   1. `Zero downloads. You can play THIS right in your browser 🤯`
   2. `Stop downloading 50GB games — try these insane browser games instead`
@@ -140,7 +142,7 @@
   > Try them free: `playdeck-neon.vercel.app` (link in bio / pinned comment)  
   > `#browsergames #webgames #indiegames #threejs #webgl #gaming #freegames #aigames #playdeck`
 
-### 中文国内版（配 `PlayDeck_Promo_16x9_v2.mp4`）
+### 中文国内版（竖屏首选 `PlayDeck_Promo_9x16_v2.mp4`）
 - **抖音 / B站 / 小红书标题备选**：
   1. `不用下载，打开浏览器就能玩到这种 3D 游戏？我把全网宝藏网页整理成了刷卡神器`
   2. `摸鱼天花板！零下载秒开：32KB 战斗机 + 随机投胎 + 360° 穿越历史猜年代`
