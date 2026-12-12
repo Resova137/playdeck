@@ -2,6 +2,9 @@
 
 A next-gen discovery hub for playable **Three.js, WebGL, WebGPU, and AI-built 3D web worlds** — zero downloads, instant launch, auto-detected bilingual EN/ZH UI, weekly/monthly/yearly trending radar, custom multi-tag filtering, and a **$0 free multi-source automated crawler + dead-link patrol**.
 
+**Live site:** [https://playdeck-neon.vercel.app](https://playdeck-neon.vercel.app)
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FResova137%2Fplaydeck)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Resova137/playdeck)
 
 ## Highlights
@@ -20,9 +23,10 @@ A next-gen discovery hub for playable **Three.js, WebGL, WebGPU, and AI-built 3D
 
 ## Zero-Local-Docker Cloud Deployment
 
-1. **One-Click Free Cloud Hosting (Render)**: Click the **Deploy to Render** button above (configured via `render.yaml` + `.node-version` with Node.js 22 and `/api/health`). Also supports **Railway** (`railway.json`) and **Zeabur** straight from this GitHub repo — no local Docker needed.
-2. **Free 6-Hour Auto-Crawl via GitHub Actions**: `.github/workflows/auto-crawl.yml` runs automatically every 6 hours on GitHub's cloud runners for `$0`, syncing fresh playable 3D sites and pruning dead links.
-3. **Optional Cloud VPS Docker**: `Dockerfile` and `docker-compose.yml` are included for self-hosting on any Linux VPS.
+1. **Free Serverless Cloud Hosting — Vercel Hobby ($0/mo, no sleep screen)**: Configured via `vercel.json` + `api/index.js` (Node.js `22.x`, Express + `node:sqlite`, cold-start copy of bundled `data/playdeck.db` to writable `/tmp`). Production instance runs at `https://playdeck-neon.vercel.app`.
+2. **Legacy / Alternative Cloud Hosting (Render / Railway / Zeabur)**: `render.yaml` + `.node-version` and `railway.json` remain intact for one-click container hosting with `/api/health` — no local Docker needed.
+3. **Free 6-Hour Auto-Crawl via GitHub Actions**: `.github/workflows/auto-crawl.yml` runs automatically every 6 hours on GitHub's cloud runners for `$0`, syncing fresh playable 3D sites and pruning dead links.
+4. **Optional Cloud VPS Docker**: `Dockerfile` and `docker-compose.yml` are included for self-hosting on any Linux VPS.
 
 ## Local Development & Scripts
 

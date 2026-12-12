@@ -22,14 +22,15 @@
    - 中文主版：`PlayDeck_Promo_16x9_v2.mp4`（30.8s · 1920×1080 · 60fps）
    - 英文国际版：`PlayDeck_Promo_16x9_EN.mp4`（30.8s · 1920×1080 · 60fps）
    - 建议在 `.gitignore` 中保持不把几十 MB 的 `.mp4` 推回 Git，避免仓库膨胀。
-4. **本地环境变量（仅本地调试/管理用，勿提交到 Git）**：
-   | 变量名 | 说明 | Render 生产环境是否需要 |
+4. **生产/本地环境变量（仅本地调试或云端后台配置，勿提交到 Git）**：
+   | 变量名 | 说明 | Vercel / Render 生产环境是否需要 |
    | :--- | :--- | :--- |
-   | `PORT` | 默认 `3456` | Render 自动注入 |
+   | `PORT` | 本地默认 `3456` | Vercel 自动托管 / Render 自动注入 |
    | `ADMIN_PASSWORD` | 站长后台 `/#admin`（或 `Ctrl+Shift+A`）登录密码 | **必填** |
-   | `SITE_URL` | 线上正式网址（当前 `https://playdeck-9afy.onrender.com`，买域名后改新域名） | **建议必填** |
+   | `SITE_URL` | 线上正式网址（当前 `https://playdeck-neon.vercel.app`，买域名后改新域名） | **建议必填** |
+   | `GA4_MEASUREMENT_ID` | Google Analytics 4 衡量 ID（如 `G-ZEZWFKPHYL`） | **统计必填** |
    | `GOOGLE_SITE_VERIFICATION` | Google Search Console 的 HTML 验证 `content` 字符串 | **做收录时必填** |
-   | `CRAWL_INTERVAL_HOURS` | 自动采集间隔小时数（默认 `6`） | 可选 |
+   | `CRAWL_INTERVAL_HOURS` | 本地/常驻容器自动采集间隔小时数（默认 `6`；Vercel 端由 GitHub Actions 定时采集） | 可选 |
 5. **（可选）如要在本地电脑重新录制 / 渲染新视频**：
    ```bash
    python3 -m pip install playwright
@@ -39,7 +40,7 @@
 
 ### 1.2 本地迁移后给本地 Antigravity 的「无缝接力提示词」
 迁移到本地并用本地 Antigravity 打开 `playdeck` 文件夹后，直接把下面这段发给本地 Agent，它就能立刻接管：
-> 「请先阅读项目里的 `docs/LOCAL_MIGRATION_AND_GROWTH_PLAN.md`。这是我的网页游戏发现站 PlayDeck（线上地址 `https://playdeck-9afy.onrender.com`，GitHub 仓库 `Resova137/playdeck`），中英文宣传视频已下载到 `marketing/` 目录。现在请从 **阶段一（Google/Bing 收录 + 统计接入）** 开始，调用本地浏览器和我的视频发布插件，一步步和我协作执行。」
+> 「请先阅读项目里的 `docs/LOCAL_MIGRATION_AND_GROWTH_PLAN.md`。这是我的网页游戏发现站 PlayDeck（线上地址 `https://playdeck-neon.vercel.app`，GitHub 仓库 `Resova137/playdeck`），中英文宣传视频已下载到 `marketing/` 目录。现在请从 **阶段一（Google/Bing 收录 + 统计接入）** 开始，调用本地浏览器和我的视频发布插件，一步步和我协作执行。」
 
 ---
 
@@ -64,9 +65,9 @@
 
 1. **Google Search Console 免费收录（本地浏览器 5 分钟完成）**
    - 用你的 Google 账号打开 `https://search.google.com/search-console`。
-   - 添加资源选右侧 **「网址前缀 (URL prefix)」** → 填入 `https://playdeck-9afy.onrender.com/`（当前阶段无需买域名即可收录）。
+   - 添加资源选右侧 **「网址前缀 (URL prefix)」** → 填入 `https://playdeck-neon.vercel.app/`（当前阶段无需买域名即可收录）。
    - 验证选 **「HTML 标记 (HTML tag)」** → 复制 `content="..."` 里的验证码。
-   - 在 Render 控制台 → `playdeck` 服务 → **Environment** 新增 `GOOGLE_SITE_VERIFICATION=<验证码>` 和 `SITE_URL=https://playdeck-9afy.onrender.com`，保存等待 1 分钟重启，回 GSC 点验证。
+   - 在 Vercel 控制台 → `playdeck` 项目 → **Settings → Environment Variables** 新增 `GOOGLE_SITE_VERIFICATION=<验证码>`、`SITE_URL=https://playdeck-neon.vercel.app` 和 `GA4_MEASUREMENT_ID=G-ZEZWFKPHYL`，保存并 Redeploy 生效后，回 GSC 点验证。
    - 左侧 **「站点地图 (Sitemaps)」** 提交 `sitemap.xml`，并用顶部 **「网址检查」** 手动对首页和 10 个核心 `/play/<slug>` 页面点「请求编入索引」。
 2. **Bing Webmaster Tools 一键同步（2 分钟，同步覆盖 Bing + DuckDuckGo + ChatGPT 联网搜索）**
    - 打开 `https://www.bing.com/webmasters`，直接选择 **「从 Google Search Console 导入」**，免重复验证。
@@ -87,7 +88,7 @@
      - **垂直收录目录换反链**：`AlternativeTo`、`SaaSHub`、`BetaList`、`Toolify`、`There's An AI For That`
 2. **国内平台同步首发（使用中文版 `PlayDeck_Promo_16x9_v2.mp4`）**
    - 渠道：抖音、B站、小红书、微信视频号（利用本地发视频插件协同发布）。
-   - **防限流技巧**：抖音/小红书正文不要直接放生硬外链，把 `playdeck-9afy.onrender.com` 放视频结尾画面 + 置顶评论或主页简介，正文引导「搜 PlayDeck 或看置顶评论」。
+   - **防限流技巧**：抖音/小红书正文不要直接放生硬外链，把 `playdeck-neon.vercel.app` 放视频结尾画面 + 置顶评论或主页简介，正文引导「搜 PlayDeck 或看置顶评论」。
 3. **建立「每周 2 条爆款单游实机短视频」长效机制**
    - 直接复用仓库里现成的 `scripts/capture-reel-clips.py` + `scripts/render-promo-16x9.py` 流水线：每周从 PlayDeck 自动采集的新热榜里挑 1–2 个最有视觉冲击力的网页游戏，录 20–30 秒中英双语实机演示，结尾统一导流回 PlayDeck。
 4. **「收录徽章」免费换外链飞轮（零成本提升 Google 排名核心大招）**
@@ -96,9 +97,9 @@
 ### 阶段三：搜索排名放大 + 独立域名 + 留存升级（第 2–3 个月，视数据投入约 \$10–\$15/年）
 > **触发条件**：当阶段二跑出真实稳定流量（例如日均访问稳定超过 100–200 人，或至少跑出一条破万播放视频），再花第一笔小钱升级，绝不提前空烧钱。
 
-1. **购买独立根域名并绑定 Render（\$10–\$15/年）**
-   - **为什么此时必须买域名？** 因为 **Google AdSense 明确拒绝 `*.onrender.com` 这类公共二级域名**，且独立短域名（如 `playdeck.fun`、`playdeck.gg`、`playdeck.games`）在抖音/TikTok 观众眼里更好记、更可信，搜索权重也完全归你自己。
-   - **避坑**：优先在 **Cloudflare Registrar** 或 Porkbun 按批发原价注册（续费不涨价），在 Render `Custom Domains` 绑定（A 记录指向 Render 负载均衡 IP / CNAME 指向 `playdeck-9afy.onrender.com`，免费自动签发 HTTPS 证书），更新 `SITE_URL` 并在 Google Search Console 做地址变更。
+1. **购买独立根域名并绑定 Vercel（\$10–\$15/年）**
+   - **为什么此时必须买域名？** 因为 **Google AdSense 明确拒绝 `*.vercel.app` / `*.onrender.com` 这类公共二级域名**，且独立短域名（如 `playdeck.fun`、`playdeck.gg`、`playdeck.games`）在抖音/TikTok 观众眼里更好记、更可信，搜索权重也完全归你自己。
+   - **避坑**：优先在 **Cloudflare Registrar** 或 Porkbun 按批发原价注册（续费不涨价），在 Vercel 项目 **Settings → Domains** 绑定（按 Vercel 提示配置 A 记录 / CNAME，免费自动签发 HTTPS 证书；`render.yaml` 保留作为备用部署配置），更新 `SITE_URL` 并在 Google Search Console 做地址变更。
 2. **冲击 Google 首页排名的 3 个 SEO 动作**
    - **全站英文 / 双语 SEO 详页升级**：给每个 `/play/<slug>` 详页补充 250–400 词原创玩法攻略、键位操作、创作者背景与同类游戏推荐，瞄准高搜索量英文长尾词：
      - `best free 3D browser games no download`
@@ -121,8 +122,8 @@
 | **轨道 4：邮件周报赞助 + AI/开发工具联盟佣金** | 订阅量 2,000+ 起步 | 2026 年行业中位数约 \$10–\$24 CPM（每千次发送/打开）；同时可向来找 AI 网页游戏的极客人群推荐托管/建站/AI 编程工具拿返佣。 | **第 3–6 个月起叠加变现** |
 
 ### 服务器何时升级（把钱花在刀刃上）
-- **当前（日活 < 300）**：继续白嫖 **Render Free（\$0/月）** + GitHub Actions 每 6 小时自动采集。
-- **日活 300–500 或准备接 AdSense 时**：升级 **Render Starter（\$7/月）+ Persistent Disk（\$0.25/GB/月）**（或把 SQLite 迁移到免费额度 Turso/Supabase + 前置免费 Cloudflare CDN），彻底消除 Render 免费版 15 分钟休眠导致的 30 秒冷启动，避免 Google 抓取超时和广告拒审。
+- **当前（日活 < 300）**：使用免费的 **Vercel Hobby（\$0/月，无休眠加载屏，已部署于 `https://playdeck-neon.vercel.app`）** + GitHub Actions 每 6 小时自动采集提交数据库（`render.yaml` 保留作为传统常驻容器备用方案）。
+- **日活 300–500 或需要跨实例持久化用户互动/评论时**：可将 SQLite 迁移到免费额度 Turso / Supabase 等外部托管数据库，或视带宽增长升级 Vercel Pro / 常驻节点，确保高并发抓取与广告审核稳定通过。
 
 ---
 
@@ -136,7 +137,7 @@
 - **正文文案**：
   > A 32KB 3D fighter jet, a random birth life simulator, and a 360° time-travel geography game — all running straight in your browser with ZERO downloads and ZERO sign-up.  
   > I gathered the internet's wildest playable web games into one swipeable feed updated every 6 hours.  
-  > Try them free: `playdeck-9afy.onrender.com` (link in bio / pinned comment)  
+  > Try them free: `playdeck-neon.vercel.app` (link in bio / pinned comment)  
   > `#browsergames #webgames #indiegames #threejs #webgl #gaming #freegames #aigames #playdeck`
 
 ### 中文国内版（配 `PlayDeck_Promo_16x9_v2.mp4`）
